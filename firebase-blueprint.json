@@ -1,0 +1,229 @@
+{
+  "entities": {
+    "Room": {
+      "title": "Room",
+      "description": "Shared Spin List Lucky room with custom name, room code, max participants, timer configuration, admin PIN hash, and synchronized spin wheel state.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Custom room display name."
+        },
+        "roomCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[A-Za-z0-9\\-]+$",
+          "description": "Shareable room code (e.g. spinlistlucky01)."
+        },
+        "maxParticipants": {
+          "type": "integer",
+          "description": "Maximum allowed participants in the room (2 to 300)."
+        },
+        "participantCount": {
+          "type": "integer",
+          "description": "Current number of participants in the room (0 to maxParticipants)."
+        },
+        "totalWinners": {
+          "type": "integer",
+          "description": "Target number of winners to draw in this room (1 to 100)."
+        },
+        "drawnCount": {
+          "type": "integer",
+          "description": "Number of winners already drawn in the current round (0 to 100)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["idle", "running", "closed"],
+          "description": "Registration timer status."
+        },
+        "durationMinutes": {
+          "type": "integer",
+          "description": "Configured countdown duration in minutes (1 to 180)."
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "description": "Optional exact countdown duration in seconds (10 to 10800)."
+        },
+        "endsAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore timestamp when the active countdown ends, or null when idle or closed."
+        },
+        "endsAtMs": {
+          "type": "integer",
+          "description": "Epoch milliseconds when the active countdown ends, or null when idle or closed."
+        },
+        "pinHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 hex digest of the simple admin PIN."
+        },
+        "spinNonce": {
+          "type": "integer",
+          "description": "Monotonically increasing counter for synchronized spin triggers."
+        },
+        "spinTargetId": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Normalized participant ID of the current spin winner, or null."
+        },
+        "spinTargetName": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Display name of the current spin winner, or null."
+        },
+        "spinTargetIndex": {
+          "type": "integer",
+          "description": "Index of the current spin winner in the list when triggered, or null."
+        },
+        "spinAngle": {
+          "type": "number",
+          "description": "Target wheel rotation angle in degrees."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last room state update."
+        }
+      },
+      "required": [
+        "title",
+        "status",
+        "durationMinutes",
+        "endsAt",
+        "endsAtMs",
+        "pinHash",
+        "spinNonce",
+        "spinTargetId",
+        "spinTargetName",
+        "spinTargetIndex",
+        "spinAngle",
+        "updatedAt"
+      ]
+    },
+    "Participant": {
+      "title": "Participant",
+      "description": "A participant entry inside a Spin List room, keyed by normalized name to prevent duplicates.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Trimmed participant display name."
+        },
+        "normalizedName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9_\\-]+$",
+          "description": "Normalized lowercase slug matching the document ID."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the participant joined."
+        },
+        "joinedAtMs": {
+          "type": "integer",
+          "description": "Client epoch milliseconds fallback for immediate optimistic time rendering."
+        }
+      },
+      "required": ["name", "normalizedName", "joinedAt", "joinedAtMs"]
+    },
+    "WinnerLog": {
+      "title": "WinnerLog",
+      "description": "Record of a drawn winner in the Spin List session.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Winner display name."
+        },
+        "participantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9_\\-]+$",
+          "description": "Normalized participant ID."
+        },
+        "round": {
+          "type": "integer",
+          "description": "Round number when the winner was drawn."
+        },
+        "wonAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the winner was recorded."
+        }
+      },
+      "required": ["name", "participantId", "round", "wonAt"]
+    },
+    "RoomCounter": {
+      "title": "RoomCounter",
+      "description": "Sequential counter for generating spinlistlucky01, spinlistlucky02, etc. room codes.",
+      "type": "object",
+      "properties": {
+        "nextNumber": {
+          "type": "integer",
+          "description": "Next sequential room number starting from 1."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last counter update."
+        }
+      },
+      "required": ["nextNumber", "updatedAt"]
+    },
+    "OwnerConfig": {
+      "title": "OwnerConfig",
+      "description": "Owner Web PIN hash configuration for resetting rooms and winners.",
+      "type": "object",
+      "properties": {
+        "pinHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 hex digest of the owner PIN."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last owner PIN update."
+        }
+      },
+      "required": ["pinHash", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Spin List Lucky rooms keyed by lowercase room code (e.g. spinlistlucky01)."
+    },
+    "/rooms/{roomId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/Participant" },
+      "description": "Ordered list of unique participants keyed by normalized name."
+    },
+    "/rooms/{roomId}/winners/{winnerId}": {
+      "schema": { "$ref": "#/entities/WinnerLog" },
+      "description": "Chronological history of drawn winners for the room."
+    },
+    "/meta/roomCounter": {
+      "schema": { "$ref": "#/entities/RoomCounter" },
+      "description": "Global sequential counter for spinlistluckyXX room codes."
+    },
+    "/meta/ownerConfig": {
+      "schema": { "$ref": "#/entities/OwnerConfig" },
+      "description": "Owner Web PIN hash document."
+    }
+  }
+}

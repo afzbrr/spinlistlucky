@@ -1,0 +1,6 @@
+{
+  "name": "Spin List Realtime",
+  "description": "Aplikasi daftar peserta dan roda undian realtime yang simpel, gelap, dan nyaman digunakan di HP.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

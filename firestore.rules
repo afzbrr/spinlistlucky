@@ -1,0 +1,269 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidParticipantId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 64
+        && id.matches('^[a-z0-9_\\-]+$');
+    }
+
+    function isValidRoomId(id) {
+      return id is string
+        && id.size() >= 4
+        && id.size() <= 32
+        && id.matches('^[a-z0-9_\\-]+$');
+    }
+
+    function isValidDocId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoom(data) {
+      return data.keys().hasAll([
+          'title',
+          'status',
+          'durationMinutes',
+          'endsAt',
+          'endsAtMs',
+          'pinHash',
+          'spinNonce',
+          'spinTargetId',
+          'spinTargetName',
+          'spinTargetIndex',
+          'spinAngle',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title',
+          'roomCode',
+          'maxParticipants',
+          'participantCount',
+          'totalWinners',
+          'drawnCount',
+          'status',
+          'durationMinutes',
+          'durationSeconds',
+          'endsAt',
+          'endsAtMs',
+          'pinHash',
+          'spinNonce',
+          'spinTargetId',
+          'spinTargetName',
+          'spinTargetIndex',
+          'spinAngle',
+          'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 60
+        && (!('roomCode' in data) || (data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 32 && data.roomCode.matches('^[A-Za-z0-9\\-]+$')))
+        && (!('maxParticipants' in data) || (data.maxParticipants is int && data.maxParticipants >= 2 && data.maxParticipants <= 300))
+        && (!('participantCount' in data) || (data.participantCount is int && data.participantCount >= 0 && data.participantCount <= 300))
+        && (!('totalWinners' in data) || (data.totalWinners is int && data.totalWinners >= 1 && data.totalWinners <= 100))
+        && (!('drawnCount' in data) || (data.drawnCount is int && data.drawnCount >= 0 && data.drawnCount <= 100))
+        && data.status in ['idle', 'running', 'closed']
+        && data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 180
+        && (!('durationSeconds' in data) || (data.durationSeconds is int && data.durationSeconds >= 10 && data.durationSeconds <= 10800))
+        && (data.endsAt == null || data.endsAt is timestamp)
+        && (data.endsAtMs == null || (data.endsAtMs is int && data.endsAtMs > 0))
+        && data.pinHash is string && data.pinHash.size() == 64 && data.pinHash.matches('^[a-f0-9]{64}$')
+        && data.spinNonce is int && data.spinNonce >= 0
+        && (data.spinTargetId == null || isValidParticipantId(data.spinTargetId))
+        && (data.spinTargetName == null || (data.spinTargetName is string && data.spinTargetName.size() >= 1 && data.spinTargetName.size() <= 40))
+        && (data.spinTargetIndex == null || (data.spinTargetIndex is int && data.spinTargetIndex >= 0))
+        && data.spinAngle is number
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidParticipant(data, participantId) {
+      return data.keys().hasAll(['name', 'normalizedName', 'joinedAt', 'joinedAtMs'])
+        && data.keys().hasOnly(['name', 'normalizedName', 'joinedAt', 'joinedAtMs'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 40
+        && data.normalizedName is string
+        && data.normalizedName.size() >= 1
+        && data.normalizedName.size() <= 64
+        && data.normalizedName == participantId
+        && data.normalizedName.matches('^[a-z0-9_\\-]+$')
+        && data.joinedAt is timestamp && data.joinedAt == request.time
+        && data.joinedAtMs is int && data.joinedAtMs > 0;
+    }
+
+    function isValidWinnerLog(data) {
+      return data.keys().hasAll(['name', 'participantId', 'round', 'wonAt'])
+        && data.keys().hasOnly(['name', 'participantId', 'round', 'wonAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 40
+        && isValidParticipantId(data.participantId)
+        && data.round is int && data.round >= 1 && data.round <= 10000
+        && data.wonAt is timestamp && data.wonAt == request.time;
+    }
+
+    function isRoomJoinable(roomId) {
+      let room = get(/databases/$(database)/documents/rooms/$(roomId)).data;
+      let timerOpen = room.status == 'idle'
+        || (room.status == 'running' && room.endsAt is timestamp && request.time < room.endsAt);
+      let underCap = !('maxParticipants' in room)
+        || !('participantCount' in room)
+        || room.participantCount < room.maxParticipants;
+      return timerOpen && underCap;
+    }
+
+    // Multi-room Spin List Lucky collection (non-PII public rooms & codes)
+    match /rooms/{roomId} {
+      allow get: if isValidRoomId(roomId);
+      allow list: if request.query.limit <= 30;
+
+      allow create: if isValidRoomId(roomId)
+        && isValidRoom(incoming())
+        && incoming().status == 'idle'
+        && incoming().spinNonce == 0
+        && (!('participantCount' in incoming()) || incoming().participantCount == 0)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidRoomId(roomId)
+        && isValidRoom(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Spin wheel trigger
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'spinNonce',
+              'spinTargetId',
+              'spinTargetName',
+              'spinTargetIndex',
+              'spinAngle',
+              'updatedAt'
+            ])
+            && incoming().spinNonce == existing().spinNonce + 1
+          )
+          // Action: Clear last winner and reset participant/drawn counts on list reset
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'spinTargetId',
+              'spinTargetName',
+              'spinTargetIndex',
+              'participantCount',
+              'drawnCount',
+              'updatedAt'
+            ])
+            && incoming().spinTargetId == null
+            && incoming().spinTargetName == null
+            && incoming().spinTargetIndex == null
+            && (!('participantCount' in incoming()) || incoming().participantCount == 0)
+            && (!('drawnCount' in incoming()) || incoming().drawnCount == 0)
+          )
+          // Action: Increment / decrement participantCount and/or drawnCount atomically
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'participantCount',
+              'drawnCount',
+              'updatedAt'
+            ])
+            && (!('participantCount' in incoming()) || (
+              incoming().participantCount is int
+              && incoming().participantCount >= 0
+              && (!('maxParticipants' in incoming()) || incoming().participantCount <= incoming().maxParticipants)
+            ))
+            && (!('drawnCount' in incoming()) || (
+              incoming().drawnCount is int
+              && incoming().drawnCount >= 0
+              && incoming().drawnCount <= 100
+            ))
+          )
+          // Action: Timer start / stop / reset / set duration
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'status',
+            'durationMinutes',
+            'durationSeconds',
+            'endsAt',
+            'endsAtMs',
+            'updatedAt'
+          ])
+          // Action: Update room name, max participants, or total winners
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'maxParticipants',
+            'totalWinners',
+            'drawnCount',
+            'updatedAt'
+          ])
+          // Action: Update admin PIN hash
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'pinHash',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isValidRoomId(roomId);
+
+      // Participants subcollection (public display names only, keyed by normalized slug to prevent duplicates)
+      match /participants/{participantId} {
+        allow get: if isValidRoomId(roomId) && isValidParticipantId(participantId);
+        allow list: if isValidRoomId(roomId);
+
+        allow create: if isValidRoomId(roomId)
+          && isValidParticipantId(participantId)
+          && isValidParticipant(incoming(), participantId)
+          && isRoomJoinable(roomId);
+
+        allow update: if false;
+
+        allow delete: if isValidRoomId(roomId) && isValidParticipantId(participantId);
+      }
+
+      // Winner history subcollection
+      match /winners/{winnerId} {
+        allow get: if isValidRoomId(roomId) && isValidDocId(winnerId);
+        allow list: if isValidRoomId(roomId);
+
+        allow create: if isValidRoomId(roomId)
+          && isValidDocId(winnerId)
+          && isValidWinnerLog(incoming());
+
+        allow update: if false;
+
+        allow delete: if isValidRoomId(roomId) && isValidDocId(winnerId);
+      }
+    }
+
+    // Sequential room code counter (spinlistlucky01, spinlistlucky02, ...)
+    match /meta/roomCounter {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if incoming().keys().hasAll(['nextNumber', 'updatedAt'])
+        && incoming().keys().hasOnly(['nextNumber', 'updatedAt'])
+        && incoming().nextNumber is int
+        && incoming().nextNumber >= 1
+        && incoming().nextNumber <= 1000000
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Owner Web PIN configuration
+    match /meta/ownerConfig {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if incoming().keys().hasAll(['pinHash', 'updatedAt'])
+        && incoming().keys().hasOnly(['pinHash', 'updatedAt'])
+        && incoming().pinHash is string
+        && incoming().pinHash.size() == 64
+        && incoming().pinHash.matches('^[a-f0-9]{64}$')
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

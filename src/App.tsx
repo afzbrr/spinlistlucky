@@ -1,0 +1,1770 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  documentId,
+  getDoc,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  startAfter,
+  Timestamp,
+  updateDoc,
+  where,
+  writeBatch,
+  type DocumentData,
+  type Query,
+  type QuerySnapshot,
+} from 'firebase/firestore';
+import { ChevronLeft, Crown, Disc3, Share2, ShieldCheck, Users, Volume2, VolumeX } from 'lucide-react';
+import { AdminPanel } from './components/AdminPanel';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { LobbyView, type CreateRoomInput } from './components/LobbyView';
+import { OwnerPanel } from './components/OwnerPanel';
+import { ParticipantPanel } from './components/ParticipantPanel';
+import { ShareRoomModal } from './components/ShareRoomModal';
+import { SpinWheel } from './components/SpinWheel';
+import { TimerBanner } from './components/TimerBanner';
+import { WinnerModal } from './components/WinnerModal';
+import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  DEFAULT_MAX_PARTICIPANTS,
+  DEFAULT_TOTAL_WINNERS,
+  MAX_DURATION_MINUTES,
+  MAX_DURATION_SECONDS,
+  MAX_MAX_PARTICIPANTS,
+  MAX_PARTICIPANTS_LIMIT,
+  MAX_ROOMS_LIST_LIMIT,
+  MAX_TITLE_LENGTH,
+  MAX_TOTAL_WINNERS,
+  MAX_WINNERS_LIMIT,
+  MIN_DURATION_MINUTES,
+  MIN_DURATION_SECONDS,
+  MIN_MAX_PARTICIPANTS,
+  MIN_TOTAL_WINNERS,
+  type ParticipantData,
+  type RoomData,
+  type WinnerLogData,
+} from './types';
+import {
+  formatDurationShort,
+  formatSequentialRoomCode,
+  generateNumericRoomCode,
+  hashPin,
+  isFourDigitCode,
+  normalizeParticipantId,
+  normalizeRoomId,
+  pickRandomIndex,
+  sanitizeDisplayName,
+} from './utils/helpers';
+
+type MobileTab = 'list' | 'wheel' | 'admin';
+
+function readRoomIdFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const explicit = params.get('room') || params.get('kode');
+  if (explicit) {
+    return normalizeRoomId(explicit) || null;
+  }
+  const bareKey = Array.from(params.keys())[0];
+  if (bareKey) {
+    return normalizeRoomId(bareKey) || null;
+  }
+  const pathSegment = window.location.pathname.replace(/^\/+|\/+$/g, '');
+  if (pathSegment && !pathSegment.includes('.')) {
+    return normalizeRoomId(pathSegment) || null;
+  }
+  return null;
+}
+
+function setRoomIdInUrl(roomId: string | null): void {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = '';
+  const target = roomId
+    ? `${url.origin}/?${roomId.toLowerCase()}`
+    : `${url.origin}/`;
+  window.history.replaceState({}, '', target);
+}
+
+function SpinListApp() {
+  const [activeRoomId, setActiveRoomId] = useState<string | null>(() => readRoomIdFromUrl());
+  const [lobbyRooms, setLobbyRooms] = useState<RoomData[]>([]);
+  const [loadingLobby, setLoadingLobby] = useState(true);
+  const [creatingRoom, setCreatingRoom] = useState(false);
+  const [createRoomError, setCreateRoomError] = useState<string | null>(null);
+  const [joinRoomError, setJoinRoomError] = useState<string | null>(null);
+
+  // Share modal (shown after creation OR via "Bagikan" button in room)
+  const [shareModalData, setShareModalData] = useState<{
+    roomId: string;
+    roomCode: string;
+    roomTitle: string;
+    maxParticipants: number;
+    justCreated: boolean;
+  } | null>(null);
+
+  // Active Room state
+  const [room, setRoom] = useState<RoomData | null>(null);
+  const [roomNotFound, setRoomNotFound] = useState(false);
+  const [participants, setParticipants] = useState<ParticipantData[]>([]);
+  const [winners, setWinners] = useState<WinnerLogData[]>([]);
+  const [loadingList, setLoadingList] = useState(true);
+  const [roomReady, setRoomReady] = useState(false);
+
+  const [mobileTab, setMobileTab] = useState<MobileTab>('list');
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [ownerModalOpen, setOwnerModalOpen] = useState(false);
+  const [ownerPinHash, setOwnerPinHash] = useState<string | null>(null);
+  const [loadingOwnerConfig, setLoadingOwnerConfig] = useState(false);
+  const [nextRoomNumber, setNextRoomNumber] = useState(1);
+  const [ownerBusy, setOwnerBusy] = useState(false);
+  const [unlockedRooms, setUnlockedRooms] = useState<Record<string, boolean>>({});
+  const isAdminUnlocked = activeRoomId ? Boolean(unlockedRooms[activeRoomId]) : false;
+
+  const [muted, setMuted] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('spinlist_muted') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  // Join form states
+  const [joining, setJoining] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const [joinSuccess, setJoinSuccess] = useState<string | null>(null);
+  const [lastJoinedId, setLastJoinedId] = useState<string | null>(null);
+
+  // Timer / Admin busy flag & toast
+  const [adminBusy, setAdminBusy] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  // Local clock for countdown display
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  // Wheel animation states
+  const [wheelRotation, setWheelRotation] = useState<number>(0);
+  const [targetRotation, setTargetRotation] = useState<number>(0);
+  const [spinTriggerKey, setSpinTriggerKey] = useState<number>(0);
+  const [isSpinning, setIsSpinning] = useState<boolean>(false);
+  const [activeWinner, setActiveWinner] = useState<{ id: string; name: string } | null>(null);
+
+  const lastHandledNonceRef = useRef<number | null>(null);
+  const pendingWinnerRef = useRef<{ id: string; name: string } | null>(null);
+  const autoStartedRoomRef = useRef<string | null>(null);
+  const isLocalSpinRef = useRef(false);
+  const winnerLoggedForCurrentModalRef = useRef(false);
+  const wheelAngleRef = useRef(0);
+  const participantsRef = useRef<ParticipantData[]>([]);
+  participantsRef.current = participants;
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+    }, 3000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const toggleMute = () => {
+    setMuted((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('spinlist_muted', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  // Realtime Lobby rooms listener (only active when on lobby screen)
+  useEffect(() => {
+    if (activeRoomId) return;
+    setLoadingLobby(true);
+
+    const q = query(
+      collection(db, 'rooms'),
+      orderBy('updatedAt', 'desc'),
+      limit(MAX_ROOMS_LIST_LIMIT)
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list: RoomData[] = snapshot.docs.map((docSnap) => ({
+          id: docSnap.id,
+          ...(docSnap.data() as Omit<RoomData, 'id'>),
+        }));
+        setLobbyRooms(list);
+        setLoadingLobby(false);
+      },
+      (error) => {
+        setLoadingLobby(false);
+        handleFirestoreError(error, OperationType.LIST, 'rooms');
+      }
+    );
+
+    return unsubscribe;
+  }, [activeRoomId]);
+
+  // Realtime Active Room document listener
+  useEffect(() => {
+    if (!activeRoomId) {
+      setRoom(null);
+      setRoomReady(false);
+      setRoomNotFound(false);
+      setParticipants([]);
+      setWinners([]);
+      lastHandledNonceRef.current = null;
+      return;
+    }
+
+    setRoomReady(false);
+    setRoomNotFound(false);
+    setLoadingList(true);
+    setJoinError(null);
+    setJoinSuccess(null);
+    setActiveWinner(null);
+    setIsSpinning(false);
+    lastHandledNonceRef.current = null;
+    pendingWinnerRef.current = null;
+
+    const roomPath = `rooms/${activeRoomId}`;
+    const roomRef = doc(db, 'rooms', activeRoomId);
+
+    const unsubscribe = onSnapshot(
+      roomRef,
+      (snap) => {
+        if (!snap.exists()) {
+          setRoom(null);
+          setRoomNotFound(true);
+          setRoomReady(true);
+          setLoadingList(false);
+          return;
+        }
+        const data: RoomData = { id: snap.id, ...(snap.data() as Omit<RoomData, 'id'>) };
+        setRoom(data);
+        setRoomNotFound(false);
+        setRoomReady(true);
+
+        // Auto-start registration timer once when entering a room that hasn't started yet
+        if (
+          data.status === 'idle' &&
+          !data.endsAt &&
+          !data.endsAtMs &&
+          autoStartedRoomRef.current !== activeRoomId
+        ) {
+          autoStartedRoomRef.current = activeRoomId;
+          const durSec =
+            typeof data.durationSeconds === 'number' && data.durationSeconds >= MIN_DURATION_SECONDS
+              ? data.durationSeconds
+              : Math.max(MIN_DURATION_SECONDS, (data.durationMinutes || 5) * 60);
+          const durMin = Math.max(MIN_DURATION_MINUTES, Math.min(MAX_DURATION_MINUTES, Math.ceil(durSec / 60)));
+          void runTransaction(db, async (tx) => {
+            const latest = await tx.get(roomRef);
+            if (!latest.exists()) return;
+            const latestData = latest.data() as RoomData;
+            if (latestData.status === 'idle' && !latestData.endsAt && !latestData.endsAtMs) {
+              const targetEndsMs = Date.now() + durSec * 1000;
+              tx.update(roomRef, {
+                status: 'running',
+                durationMinutes: durMin,
+                durationSeconds: durSec,
+                endsAt: Timestamp.fromMillis(targetEndsMs),
+                endsAtMs: targetEndsMs,
+                updatedAt: serverTimestamp(),
+              });
+            }
+          }).catch(() => {
+            // Another client may have started the timer simultaneously
+          });
+        }
+
+        if (lastHandledNonceRef.current === null) {
+          lastHandledNonceRef.current = data.spinNonce;
+          const initialAngle = typeof data.spinAngle === 'number' ? data.spinAngle : 0;
+          wheelAngleRef.current = initialAngle;
+          setWheelRotation(initialAngle);
+          setTargetRotation(initialAngle);
+        } else if (data.spinNonce > lastHandledNonceRef.current) {
+          lastHandledNonceRef.current = data.spinNonce;
+          if (data.spinTargetId && data.spinTargetName) {
+            const currentAngle = wheelAngleRef.current;
+            let nextAngle = data.spinAngle;
+            if (typeof nextAngle !== 'number' || nextAngle <= currentAngle + 360) {
+              nextAngle = currentAngle + 360 * 6;
+            }
+            isLocalSpinRef.current = false;
+            pendingWinnerRef.current = { id: data.spinTargetId, name: data.spinTargetName };
+            wheelAngleRef.current = nextAngle;
+            setTargetRotation(nextAngle);
+            setIsSpinning(true);
+            setSpinTriggerKey((k) => k + 1);
+          }
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, roomPath);
+      }
+    );
+
+    return unsubscribe;
+  }, [activeRoomId]);
+
+  // Realtime Participants listener for active room
+  useEffect(() => {
+    if (!activeRoomId || roomNotFound) return;
+
+    const participantsPath = `rooms/${activeRoomId}/participants`;
+    const q = query(
+      collection(db, 'rooms', activeRoomId, 'participants'),
+      orderBy('joinedAt', 'asc'),
+      limit(MAX_PARTICIPANTS_LIMIT)
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const items: ParticipantData[] = snapshot.docs.map((docSnap) => {
+          const data = docSnap.data() as Omit<ParticipantData, 'id'>;
+          return {
+            id: docSnap.id,
+            name: data.name,
+            normalizedName: data.normalizedName,
+            joinedAt: data.joinedAt ?? null,
+            joinedAtMs: typeof data.joinedAtMs === 'number' ? data.joinedAtMs : Date.now(),
+          };
+        });
+        setParticipants(items);
+        setLoadingList(false);
+      },
+      (error) => {
+        setLoadingList(false);
+        handleFirestoreError(error, OperationType.LIST, participantsPath);
+      }
+    );
+
+    return unsubscribe;
+  }, [activeRoomId, roomNotFound]);
+
+  // Realtime Winners listener for active room
+  useEffect(() => {
+    if (!activeRoomId || roomNotFound) return;
+
+    const winnersPath = `rooms/${activeRoomId}/winners`;
+    const q = query(
+      collection(db, 'rooms', activeRoomId, 'winners'),
+      orderBy('wonAt', 'desc'),
+      limit(MAX_WINNERS_LIMIT)
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const items: WinnerLogData[] = snapshot.docs.map((docSnap) => {
+          const data = docSnap.data() as Omit<WinnerLogData, 'id'>;
+          return {
+            id: docSnap.id,
+            name: data.name,
+            participantId: data.participantId,
+            round: data.round,
+            wonAt: data.wonAt ?? null,
+          };
+        });
+        setWinners(items);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, winnersPath);
+      }
+    );
+
+    return unsubscribe;
+  }, [activeRoomId, roomNotFound]);
+
+  // Local countdown ticker while timer is running
+  useEffect(() => {
+    if (!room || room.status !== 'running') return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [room?.status, room?.endsAtMs]);
+
+  const effectiveRoomCode = useMemo(() => {
+    if (room?.roomCode) return room.roomCode.toLowerCase();
+    return activeRoomId ? activeRoomId.toLowerCase() : '';
+  }, [room?.roomCode, activeRoomId]);
+
+  const effectiveMaxParticipants = useMemo(() => {
+    if (room && typeof room.maxParticipants === 'number' && room.maxParticipants >= MIN_MAX_PARTICIPANTS) {
+      return room.maxParticipants;
+    }
+    return DEFAULT_MAX_PARTICIPANTS;
+  }, [room]);
+
+  const effectiveTotalWinners = useMemo(() => {
+    if (room && typeof room.totalWinners === 'number' && room.totalWinners >= MIN_TOTAL_WINNERS) {
+      return room.totalWinners;
+    }
+    return DEFAULT_TOTAL_WINNERS;
+  }, [room]);
+
+  const effectiveDrawnCount = useMemo(() => {
+    if (room && typeof room.drawnCount === 'number' && room.drawnCount >= 0) {
+      return room.drawnCount;
+    }
+    return 0;
+  }, [room]);
+
+  const remainingSpins = Math.max(0, effectiveTotalWinners - effectiveDrawnCount);
+  const allWinnersDrawn = effectiveDrawnCount >= effectiveTotalWinners;
+
+  const effectiveDurationSeconds = useMemo(() => {
+    if (!room) return 300;
+    if (typeof room.durationSeconds === 'number' && room.durationSeconds >= MIN_DURATION_SECONDS) {
+      return room.durationSeconds;
+    }
+    return Math.max(MIN_DURATION_SECONDS, (room.durationMinutes || 5) * 60);
+  }, [room]);
+
+  const endsAtMs = useMemo(() => {
+    if (!room) return null;
+    if (room.endsAt) return room.endsAt.toMillis();
+    return room.endsAtMs;
+  }, [room]);
+
+  const remainingMs = useMemo(() => {
+    if (!room || room.status !== 'running' || !endsAtMs) return 0;
+    return Math.max(0, endsAtMs - nowMs);
+  }, [room, endsAtMs, nowMs]);
+
+  const isClosed = useMemo(() => {
+    if (!room) return false;
+    if (room.status === 'closed') return true;
+    if (room.status === 'running' && endsAtMs !== null && nowMs >= endsAtMs) return true;
+    return false;
+  }, [room, endsAtMs, nowMs]);
+
+  const isFull = participants.length >= effectiveMaxParticipants;
+
+  // Create a new Shareable Spin Room with sequential code (spinlistlucky01, spinlistlucky02, ...)
+  const handleCreateRoom = async (input: CreateRoomInput) => {
+    setCreatingRoom(true);
+    setCreateRoomError(null);
+    const clampedSec = Math.max(MIN_DURATION_SECONDS, Math.min(MAX_DURATION_SECONDS, Math.round(input.durationSeconds)));
+    const clampedMin = Math.max(MIN_DURATION_MINUTES, Math.min(MAX_DURATION_MINUTES, Math.ceil(clampedSec / 60)));
+    const clampedMax = Math.max(MIN_MAX_PARTICIPANTS, Math.min(MAX_MAX_PARTICIPANTS, Math.round(input.maxParticipants)));
+    const clampedWinners = Math.max(MIN_TOTAL_WINNERS, Math.min(MAX_TOTAL_WINNERS, Math.round(input.totalWinners)));
+    const pinHash = await hashPin(input.pin);
+
+    try {
+      // Pick a unique 4-digit numeric room code (e.g. 4821)
+      let numericRoomCode = generateNumericRoomCode(4);
+      for (let i = 0; i < 6; i++) {
+        const candidate = generateNumericRoomCode(4);
+        const dupSnap = await getDocs(
+          query(collection(db, 'rooms'), where('roomCode', '==', candidate), limit(1))
+        );
+        if (dupSnap.empty) {
+          numericRoomCode = candidate;
+          break;
+        }
+      }
+
+      const counterRef = doc(db, 'meta', 'roomCounter');
+      const result = await runTransaction(db, async (tx) => {
+        const counterSnap = await tx.get(counterRef);
+        let candidateNum = 1;
+        if (counterSnap.exists()) {
+          const data = counterSnap.data() as { nextNumber?: number };
+          if (typeof data.nextNumber === 'number' && data.nextNumber >= 1) {
+            candidateNum = Math.floor(data.nextNumber);
+          }
+        }
+
+        let chosenSlug = '';
+        let chosenRef = doc(db, 'rooms', formatSequentialRoomCode(candidateNum));
+        for (let step = 0; step < 50; step++) {
+          const slug = formatSequentialRoomCode(candidateNum);
+          const ref = doc(db, 'rooms', slug);
+          const existing = await tx.get(ref);
+          if (!existing.exists()) {
+            chosenSlug = slug;
+            chosenRef = ref;
+            break;
+          }
+          candidateNum += 1;
+        }
+
+        if (!chosenSlug) {
+          throw new Error('NO_CODE_AVAILABLE');
+        }
+
+        tx.set(chosenRef, {
+          title: input.title,
+          roomCode: numericRoomCode,
+          maxParticipants: clampedMax,
+          participantCount: 0,
+          totalWinners: clampedWinners,
+          drawnCount: 0,
+          status: 'idle',
+          durationMinutes: clampedMin,
+          durationSeconds: clampedSec,
+          endsAt: null,
+          endsAtMs: null,
+          pinHash,
+          spinNonce: 0,
+          spinTargetId: null,
+          spinTargetName: null,
+          spinTargetIndex: null,
+          spinAngle: 0,
+          updatedAt: serverTimestamp(),
+        });
+
+        tx.set(counterRef, {
+          nextNumber: candidateNum + 1,
+          updatedAt: serverTimestamp(),
+        });
+
+        return { roomId: chosenSlug, roomCode: numericRoomCode, nextNum: candidateNum + 1 };
+      });
+
+      setNextRoomNumber(result.nextNum);
+      setUnlockedRooms((prev) => ({ ...prev, [result.roomId]: true }));
+      setShareModalData({
+        roomId: result.roomId,
+        roomCode: result.roomCode,
+        roomTitle: input.title,
+        maxParticipants: clampedMax,
+        justCreated: true,
+      });
+    } catch (error) {
+      setCreateRoomError('Gagal membuat room. Coba periksa koneksi dan ulangi.');
+      handleFirestoreError(error, OperationType.CREATE, 'rooms');
+    } finally {
+      setCreatingRoom(false);
+    }
+  };
+
+  // Enter room from Lobby by 4-digit room code, link, or slug
+  const handleJoinRoomByCode = async (rawCode: string) => {
+    const trimmed = rawCode.trim();
+    if (!trimmed) {
+      setJoinRoomError('Masukkan kode 4 angka atau link room.');
+      return;
+    }
+
+    setJoinRoomError(null);
+
+    // 1. Lookup by 4-digit numeric roomCode
+    if (isFourDigitCode(trimmed)) {
+      try {
+        const snap = await getDocs(
+          query(collection(db, 'rooms'), where('roomCode', '==', trimmed), limit(1))
+        );
+        if (!snap.empty) {
+          const foundId = snap.docs[0].id;
+          setRoomIdInUrl(foundId);
+          setActiveRoomId(foundId);
+          setMobileTab('list');
+          return;
+        }
+        // Fallback: check direct doc ID for any legacy 4-digit room ID
+        const directSnap = await getDoc(doc(db, 'rooms', trimmed));
+        if (directSnap.exists()) {
+          setRoomIdInUrl(directSnap.id);
+          setActiveRoomId(directSnap.id);
+          setMobileTab('list');
+          return;
+        }
+        setJoinRoomError(`Room dengan kode "${trimmed}" tidak ditemukan.`);
+        return;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.LIST, 'rooms');
+        return;
+      }
+    }
+
+    // 2. Lookup by link slug (e.g. spinlistlucky01 or pasted URL)
+    const roomId = normalizeRoomId(trimmed);
+    if (!roomId) {
+      setJoinRoomError('Kode 4 angka atau link room tidak valid.');
+      return;
+    }
+
+    try {
+      const snap = await getDoc(doc(db, 'rooms', roomId));
+      if (!snap.exists()) {
+        setJoinRoomError(`Room "${trimmed}" tidak ditemukan.`);
+        return;
+      }
+      setRoomIdInUrl(roomId);
+      setActiveRoomId(roomId);
+      setMobileTab('list');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, `rooms/${roomId}`);
+    }
+  };
+
+  const handleBackToLobby = () => {
+    autoStartedRoomRef.current = null;
+    setRoomIdInUrl(null);
+    setActiveRoomId(null);
+    setAdminModalOpen(false);
+    setShareModalData(null);
+    setJoinRoomError(null);
+    setCreateRoomError(null);
+  };
+
+  // Duplicate-proof & max-cap-proof atomic join
+  const handleJoin = async (rawName: string): Promise<boolean> => {
+    if (!activeRoomId) return false;
+    const cleanName = sanitizeDisplayName(rawName);
+    if (!cleanName) {
+      setJoinError('Nama tidak boleh kosong.');
+      return false;
+    }
+
+    const normalizedId = normalizeParticipantId(cleanName);
+    if (!normalizedId) {
+      setJoinError('Gunakan huruf atau angka untuk nama peserta.');
+      return false;
+    }
+
+    if (isClosed) {
+      setJoinError('Waktu sudah habis. Pendaftaran sudah ditutup.');
+      return false;
+    }
+
+    if (isFull) {
+      setJoinError(`Kuota peserta sudah penuh (${effectiveMaxParticipants}/${effectiveMaxParticipants}).`);
+      return false;
+    }
+
+    if (participants.some((p) => p.id === normalizedId)) {
+      setJoinError(`Nama "${cleanName}" sudah terdaftar di list.`);
+      return false;
+    }
+
+    setJoining(true);
+    setJoinError(null);
+    setJoinSuccess(null);
+
+    const participantRef = doc(db, 'rooms', activeRoomId, 'participants', normalizedId);
+    const roomRef = doc(db, 'rooms', activeRoomId);
+
+    try {
+      await runTransaction(db, async (tx) => {
+        const roomSnap = await tx.get(roomRef);
+        if (!roomSnap.exists()) {
+          throw new Error('ROOM_NOT_FOUND');
+        }
+        const r = roomSnap.data() as RoomData;
+        const rEndsMs = r.endsAt ? r.endsAt.toMillis() : r.endsAtMs;
+        if (r.status === 'closed' || (r.status === 'running' && rEndsMs !== null && Date.now() >= rEndsMs)) {
+          throw new Error('ROOM_CLOSED');
+        }
+        const currentCount = typeof r.participantCount === 'number' ? r.participantCount : participantsRef.current.length;
+        const cap = typeof r.maxParticipants === 'number' ? r.maxParticipants : DEFAULT_MAX_PARTICIPANTS;
+        if (currentCount >= cap) {
+          throw new Error('ROOM_FULL');
+        }
+
+        const existingSnap = await tx.get(participantRef);
+        if (existingSnap.exists()) {
+          throw new Error('DUPLICATE_NAME');
+        }
+
+        tx.set(participantRef, {
+          name: cleanName,
+          normalizedName: normalizedId,
+          joinedAt: serverTimestamp(),
+          joinedAtMs: Date.now(),
+        });
+
+        tx.update(roomRef, {
+          participantCount: currentCount + 1,
+          updatedAt: serverTimestamp(),
+        });
+      });
+
+      setLastJoinedId(normalizedId);
+      setJoinSuccess(`${cleanName} berhasil masuk list!`);
+      window.setTimeout(() => {
+        setLastJoinedId((cur) => (cur === normalizedId ? null : cur));
+      }, 2200);
+      return true;
+    } catch (error) {
+      if (error instanceof Error) {
+        if (error.message === 'DUPLICATE_NAME') {
+          setJoinError(`Nama "${cleanName}" sudah terdaftar di list.`);
+          return false;
+        }
+        if (error.message === 'ROOM_CLOSED') {
+          setJoinError('Waktu sudah habis. Pendaftaran sudah ditutup.');
+          return false;
+        }
+        if (error.message === 'ROOM_FULL') {
+          setJoinError(`Kuota peserta sudah penuh (${effectiveMaxParticipants}/${effectiveMaxParticipants}).`);
+          return false;
+        }
+        if (error.message === 'ROOM_NOT_FOUND') {
+          setJoinError('Room sudah tidak tersedia.');
+          return false;
+        }
+        if (error.message.toLowerCase().includes('permission')) {
+          setJoinError('Pendaftaran ditutup, kuota penuh, atau nama tidak valid.');
+          return false;
+        }
+      }
+      handleFirestoreError(error, OperationType.CREATE, `rooms/${activeRoomId}/participants/${normalizedId}`);
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  // Trigger a fair synchronized wheel spin
+  const triggerSpin = useCallback(async (overrideList?: ParticipantData[]) => {
+    if (!activeRoomId) return;
+    if (effectiveDrawnCount >= effectiveTotalWinners) {
+      showToast(`Semua ${effectiveTotalWinners} pemenang sudah terpilih.`);
+      return;
+    }
+    const list = overrideList ?? participantsRef.current;
+    if (list.length === 0 || isSpinning) return;
+
+    const winningIndex = pickRandomIndex(list.length);
+    const winner = list[winningIndex];
+    const sliceDeg = 360 / list.length;
+
+    const safeJitter = (Math.random() - 0.5) * sliceDeg * 0.65;
+    const centerOnWheel = winningIndex * sliceDeg + sliceDeg / 2 + safeJitter;
+    const desiredMod = ((360 - (centerOnWheel % 360)) + 360) % 360;
+
+    const current = wheelAngleRef.current;
+    const currentMod = ((current % 360) + 360) % 360;
+    const deltaToTarget = ((desiredMod - currentMod) + 360) % 360;
+    const extraSpins = 6 + (list.length > 1 ? 1 : 0);
+    const nextAngle = current + extraSpins * 360 + deltaToTarget;
+
+    const nextNonce = (room?.spinNonce ?? 0) + 1;
+
+    lastHandledNonceRef.current = nextNonce;
+    isLocalSpinRef.current = true;
+    winnerLoggedForCurrentModalRef.current = false;
+    pendingWinnerRef.current = { id: winner.id, name: winner.name };
+    wheelAngleRef.current = nextAngle;
+    setActiveWinner(null);
+    setTargetRotation(nextAngle);
+    setIsSpinning(true);
+    setSpinTriggerKey((k) => k + 1);
+
+    try {
+      await updateDoc(doc(db, 'rooms', activeRoomId), {
+        spinNonce: nextNonce,
+        spinTargetId: winner.id,
+        spinTargetName: winner.name,
+        spinTargetIndex: winningIndex,
+        spinAngle: nextAngle,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `rooms/${activeRoomId}`);
+    }
+  }, [activeRoomId, effectiveDrawnCount, effectiveTotalWinners, isSpinning, room?.spinNonce, showToast]);
+
+  const handleSpinComplete = useCallback(() => {
+    setIsSpinning(false);
+    setWheelRotation(wheelAngleRef.current);
+    if (pendingWinnerRef.current) {
+      const winner = pendingWinnerRef.current;
+      pendingWinnerRef.current = null;
+      setActiveWinner(winner);
+    }
+  }, []);
+
+  // Records a drawn winner once and increments drawnCount (only triggered from local spinner actions)
+  const recordWinnerIfNeeded = async (target: { id: string; name: string }, removeParticipant: boolean) => {
+    if (!activeRoomId) return;
+    const remaining = removeParticipant ? participants.filter((p) => p.id !== target.id) : participants;
+    const nextRound = winners.length > 0 ? Math.max(...winners.map((w) => w.round)) + 1 : 1;
+    const shouldLog = isLocalSpinRef.current && !winnerLoggedForCurrentModalRef.current;
+    const nextDrawn = Math.min(MAX_TOTAL_WINNERS, effectiveDrawnCount + (shouldLog ? 1 : 0));
+
+    const batch = writeBatch(db);
+    if (removeParticipant) {
+      batch.delete(doc(db, 'rooms', activeRoomId, 'participants', target.id));
+    }
+    if (shouldLog) {
+      batch.set(doc(collection(db, 'rooms', activeRoomId, 'winners')), {
+        name: target.name,
+        participantId: target.id,
+        round: nextRound,
+        wonAt: serverTimestamp(),
+      });
+      winnerLoggedForCurrentModalRef.current = true;
+    }
+
+    const roomUpdates: Record<string, unknown> = {
+      updatedAt: serverTimestamp(),
+    };
+    if (removeParticipant) {
+      roomUpdates.participantCount = Math.max(0, remaining.length);
+    }
+    if (shouldLog) {
+      roomUpdates.drawnCount = nextDrawn;
+    }
+
+    if (removeParticipant || shouldLog) {
+      batch.update(doc(db, 'rooms', activeRoomId), roomUpdates);
+      await batch.commit();
+    }
+    return { remaining, nextDrawn };
+  };
+
+  // Remove winner from list, decrement count, log to winners history, optionally spin again
+  const handleRemoveWinnerAndSpin = async () => {
+    if (!activeRoomId || !activeWinner || adminBusy) return;
+    const target = activeWinner;
+
+    setAdminBusy(true);
+    try {
+      const result = await recordWinnerIfNeeded(target, true);
+      setActiveWinner(null);
+      const leftAfter = result ? Math.max(0, effectiveTotalWinners - result.nextDrawn) : remainingSpins;
+      showToast(
+        leftAfter > 0
+          ? `${target.name} dihapus · ${leftAfter}x spin lagi ya!`
+          : `${target.name} dihapus dari list.`
+      );
+
+      if (result && result.remaining.length > 0 && leftAfter > 0) {
+        window.setTimeout(() => {
+          void triggerSpin(result.remaining);
+        }, 280);
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `rooms/${activeRoomId}/participants/${target.id}`);
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
+  const handleSpinAgainOnly = async () => {
+    if (!activeWinner || adminBusy) return;
+    const target = activeWinner;
+    setAdminBusy(true);
+    try {
+      await recordWinnerIfNeeded(target, false);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `rooms/${activeRoomId}`);
+    } finally {
+      setAdminBusy(false);
+    }
+    setActiveWinner(null);
+    window.setTimeout(() => {
+      void triggerSpin();
+    }, 180);
+  };
+
+  const handleCloseWinnerModal = async () => {
+    if (activeWinner && isLocalSpinRef.current && !winnerLoggedForCurrentModalRef.current) {
+      const target = activeWinner;
+      setActiveWinner(null);
+      try {
+        await recordWinnerIfNeeded(target, false);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `rooms/${activeRoomId}`);
+      }
+      return;
+    }
+    setActiveWinner(null);
+  };
+
+  const handleRemoveParticipant = async (participant: ParticipantData) => {
+    if (!activeRoomId) return;
+    const remainingCount = Math.max(0, participants.length - 1);
+    try {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'rooms', activeRoomId, 'participants', participant.id));
+      batch.update(doc(db, 'rooms', activeRoomId), {
+        participantCount: remainingCount,
+        updatedAt: serverTimestamp(),
+      });
+      await batch.commit();
+      showToast(`${participant.name} dihapus.`);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `rooms/${activeRoomId}/participants/${participant.id}`);
+    }
+  };
+
+  // Timer controls
+  const handleStartTimer = async (totalSeconds: number) => {
+    if (!activeRoomId) return;
+    const clampedSec = Math.max(MIN_DURATION_SECONDS, Math.min(MAX_DURATION_SECONDS, Math.round(totalSeconds)));
+    const clampedMin = Math.max(MIN_DURATION_MINUTES, Math.min(MAX_DURATION_MINUTES, Math.ceil(clampedSec / 60)));
+    const endsMs = Date.now() + clampedSec * 1000;
+    setAdminBusy(true);
+    try {
+      await updateDoc(doc(db, 'rooms', activeRoomId), {
+        status: 'running',
+        durationMinutes: clampedMin,
+        durationSeconds: clampedSec,
+        endsAt: Timestamp.fromMillis(endsMs),
+        endsAtMs: endsMs,
+        updatedAt: serverTimestamp(),
+      });
+      setNowMs(Date.now());
+      showToast(`Timer ${formatDurationShort(clampedSec)} dimulai!`);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `rooms/${activeRoomId}`);
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
+  const handleStopTimer = async () => {
+    if (!activeRoomId) return;
+    setAdminBusy(true);
+    try {
+      await updateDoc(doc(db, 'rooms', activeRoomId), {
+        status: 'closed',
+        endsAt: null,
+        endsAtMs: null,
+        updatedAt: serverTimestamp(),
+      });
+      showToast('Pendaftaran ditutup.');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `rooms/${activeRoomId}`);
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
+  const handleResetTimer = async (totalSeconds: number) => {
+    if (!activeRoomId) return;
+    const clampedSec = Math.max(MIN_DURATION_SECONDS, Math.min(MAX_DURATION_SECONDS, Math.round(totalSeconds)));
+    const clampedMin = Math.max(MIN_DURATION_MINUTES, Math.min(MAX_DURATION_MINUTES, Math.ceil(clampedSec / 60)));
+    setAdminBusy(true);
+    try {
+      await updateDoc(doc(db, 'rooms', activeRoomId), {
+        status: 'idle',
+        durationMinutes: clampedMin,
+        durationSeconds: clampedSec,
+        endsAt: null,
+        endsAtMs: null,
+        updatedAt: serverTimestamp(),
+      });
+      showToast(`Timer diatur ke ${formatDurationShort(clampedSec)}.`);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `rooms/${activeRoomId}`);
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
+  const handleResetList = async () => {
+    if (!activeRoomId) return;
+    setAdminBusy(true);
+    try {
+      const snap = await getDocs(collection(db, 'rooms', activeRoomId, 'participants'));
+      const docs = snap.docs;
+
+      for (let i = 0; i < docs.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const d of docs.slice(i, i + 400)) {
+          batch.delete(d.ref);
+        }
+        await batch.commit();
+      }
+
+      await updateDoc(doc(db, 'rooms', activeRoomId), {
+        spinTargetId: null,
+        spinTargetName: null,
+        spinTargetIndex: null,
+        participantCount: 0,
+        drawnCount: 0,
+        updatedAt: serverTimestamp(),
+      });
+
+      setActiveWinner(null);
+      showToast('Semua peserta berhasil direset.');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `rooms/${activeRoomId}/participants`);
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
+  const handleResetDrawnCount = async () => {
+    if (!activeRoomId) return;
+    setAdminBusy(true);
+    try {
+      await updateDoc(doc(db, 'rooms', activeRoomId), {
+        drawnCount: 0,
+        updatedAt: serverTimestamp(),
+      });
+      showToast('Hitungan putaran pemenang direset.');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `rooms/${activeRoomId}`);
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
+  const handleClearWinners = async () => {
+    if (!activeRoomId) return;
+    setAdminBusy(true);
+    try {
+      const snap = await getDocs(collection(db, 'rooms', activeRoomId, 'winners'));
+      for (let i = 0; i < snap.docs.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const d of snap.docs.slice(i, i + 400)) {
+          batch.delete(d.ref);
+        }
+        await batch.commit();
+      }
+      showToast('Riwayat pemenang dibersihkan.');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `rooms/${activeRoomId}/winners`);
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
+  const handleUpdateRoomSettings = async (
+    title: string,
+    maxParticipants: number,
+    totalWinners: number
+  ) => {
+    if (!activeRoomId) return;
+    setAdminBusy(true);
+    try {
+      const safeTitle = title.trim().slice(0, MAX_TITLE_LENGTH);
+      const safeMax = Math.max(MIN_MAX_PARTICIPANTS, participants.length, Math.min(MAX_MAX_PARTICIPANTS, maxParticipants));
+      const safeWinners = Math.max(MIN_TOTAL_WINNERS, Math.min(MAX_TOTAL_WINNERS, totalWinners));
+      await updateDoc(doc(db, 'rooms', activeRoomId), {
+        title: safeTitle,
+        maxParticipants: safeMax,
+        totalWinners: safeWinners,
+        updatedAt: serverTimestamp(),
+      });
+      showToast('Pengaturan room diperbarui.');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `rooms/${activeRoomId}`);
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
+  const handleChangePin = async (newPin: string) => {
+    if (!activeRoomId) return;
+    setAdminBusy(true);
+    try {
+      const newHash = await hashPin(newPin);
+      await updateDoc(doc(db, 'rooms', activeRoomId), {
+        pinHash: newHash,
+        updatedAt: serverTimestamp(),
+      });
+      showToast('PIN admin diperbarui.');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `rooms/${activeRoomId}`);
+    } finally {
+      setAdminBusy(false);
+    }
+  };
+
+  // Owner Web panel handlers
+  const handleOpenOwnerPanel = async () => {
+    setOwnerModalOpen(true);
+    setLoadingOwnerConfig(true);
+    try {
+      const [cfgSnap, counterSnap] = await Promise.all([
+        getDoc(doc(db, 'meta', 'ownerConfig')),
+        getDoc(doc(db, 'meta', 'roomCounter')),
+      ]);
+      if (cfgSnap.exists()) {
+        const cfgData = cfgSnap.data() as { pinHash?: string };
+        setOwnerPinHash(typeof cfgData.pinHash === 'string' ? cfgData.pinHash : null);
+      } else {
+        setOwnerPinHash(null);
+      }
+      if (counterSnap.exists()) {
+        const cData = counterSnap.data() as { nextNumber?: number };
+        setNextRoomNumber(typeof cData.nextNumber === 'number' && cData.nextNumber >= 1 ? cData.nextNumber : 1);
+      } else {
+        setNextRoomNumber(1);
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, 'meta/ownerConfig');
+    } finally {
+      setLoadingOwnerConfig(false);
+    }
+  };
+
+  const handleSetupOwnerPin = async (pin: string) => {
+    setOwnerBusy(true);
+    try {
+      const newHash = await hashPin(pin);
+      await setDoc(doc(db, 'meta', 'ownerConfig'), {
+        pinHash: newHash,
+        updatedAt: serverTimestamp(),
+      });
+      setOwnerPinHash(newHash);
+      showToast('PIN Owner berhasil disimpan.');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'meta/ownerConfig');
+    } finally {
+      setOwnerBusy(false);
+    }
+  };
+
+  const handleChangeOwnerPin = async (newPin: string) => {
+    setOwnerBusy(true);
+    try {
+      const newHash = await hashPin(newPin);
+      await setDoc(doc(db, 'meta', 'ownerConfig'), {
+        pinHash: newHash,
+        updatedAt: serverTimestamp(),
+      });
+      setOwnerPinHash(newHash);
+      showToast('PIN Owner berhasil diubah.');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'meta/ownerConfig');
+    } finally {
+      setOwnerBusy(false);
+    }
+  };
+
+  const handleOwnerResetAllWinners = async () => {
+    setOwnerBusy(true);
+    try {
+      let lastDocId: string | null = null;
+      let hasMore = true;
+      while (hasMore) {
+        const currentCursor: string | null = lastDocId;
+        const roomsQuery: Query<DocumentData> = currentCursor
+          ? query(
+              collection(db, 'rooms'),
+              orderBy(documentId()),
+              startAfter(currentCursor),
+              limit(MAX_ROOMS_LIST_LIMIT)
+            )
+          : query(
+              collection(db, 'rooms'),
+              orderBy(documentId()),
+              limit(MAX_ROOMS_LIST_LIMIT)
+            );
+        const roomsSnap: QuerySnapshot<DocumentData> = await getDocs(roomsQuery);
+        if (roomsSnap.empty) {
+          hasMore = false;
+          break;
+        }
+
+        for (const roomDoc of roomsSnap.docs) {
+          const winnersSnap = await getDocs(collection(db, 'rooms', roomDoc.id, 'winners'));
+          for (let i = 0; i < winnersSnap.docs.length; i += 400) {
+            const batch = writeBatch(db);
+            for (const w of winnersSnap.docs.slice(i, i + 400)) {
+              batch.delete(w.ref);
+            }
+            await batch.commit();
+          }
+          await updateDoc(roomDoc.ref, {
+            drawnCount: 0,
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        if (roomsSnap.docs.length < MAX_ROOMS_LIST_LIMIT) {
+          hasMore = false;
+        } else {
+          lastDocId = roomsSnap.docs[roomsSnap.docs.length - 1].id;
+        }
+      }
+      showToast('Semua pemenang berhasil direset dari 0.');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, 'rooms');
+    } finally {
+      setOwnerBusy(false);
+    }
+  };
+
+  const handleOwnerResetCounterOnly = async () => {
+    setOwnerBusy(true);
+    try {
+      await setDoc(doc(db, 'meta', 'roomCounter'), {
+        nextNumber: 1,
+        updatedAt: serverTimestamp(),
+      });
+      setNextRoomNumber(1);
+      showToast('Urutan link direset ke spinlistlucky01.');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'meta/roomCounter');
+    } finally {
+      setOwnerBusy(false);
+    }
+  };
+
+  const handleOwnerResetAllRooms = async () => {
+    setOwnerBusy(true);
+    try {
+      while (true) {
+        const roomsSnap = await getDocs(
+          query(collection(db, 'rooms'), limit(MAX_ROOMS_LIST_LIMIT))
+        );
+        if (roomsSnap.empty) break;
+
+        for (const roomDoc of roomsSnap.docs) {
+          const [pSnap, wSnap] = await Promise.all([
+            getDocs(collection(db, 'rooms', roomDoc.id, 'participants')),
+            getDocs(collection(db, 'rooms', roomDoc.id, 'winners')),
+          ]);
+          const subDocs = [...pSnap.docs, ...wSnap.docs];
+          for (let i = 0; i < subDocs.length; i += 400) {
+            const batch = writeBatch(db);
+            for (const s of subDocs.slice(i, i + 400)) {
+              batch.delete(s.ref);
+            }
+            await batch.commit();
+          }
+          await deleteDoc(roomDoc.ref);
+        }
+
+        if (roomsSnap.docs.length < MAX_ROOMS_LIST_LIMIT) break;
+      }
+
+      await setDoc(doc(db, 'meta', 'roomCounter'), {
+        nextNumber: 1,
+        updatedAt: serverTimestamp(),
+      });
+      setNextRoomNumber(1);
+      setOwnerModalOpen(false);
+      showToast('Semua room dihapus & link mulai lagi dari spinlistlucky01.');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, 'rooms');
+    } finally {
+      setOwnerBusy(false);
+    }
+  };
+
+  const activeWinnerStillInList = activeWinner
+    ? participants.some((p) => p.id === activeWinner.id)
+    : false;
+
+  const canSpinAgainAfterWinner = activeWinnerStillInList
+    ? participants.length > 1
+    : participants.length > 0;
+
+  return (
+    <div className="min-h-dvh bg-[#0B0E17] text-[#F4F6FB] flex flex-col">
+      {/* Compact Sticky Header */}
+      <header className="sticky top-0 z-30 h-13 bg-[#0B0E17]/92 backdrop-blur-md border-b border-white/10">
+        <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {activeRoomId && (
+              <button
+                type="button"
+                onClick={handleBackToLobby}
+                aria-label="Kembali ke beranda"
+                className="w-10 h-10 -ml-1 rounded-xl flex items-center justify-center text-[#9AA6BF] hover:text-[#F4F6FB] hover:bg-white/8 transition-colors cursor-pointer shrink-0"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleBackToLobby}
+              className="font-display text-[15px] sm:text-lg font-bold tracking-tight text-[#F4F6FB] whitespace-nowrap truncate cursor-pointer"
+            >
+              SPIN LIST <span className="text-[#EF4444]">LUCKY</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {activeRoomId && room && !roomNotFound && (
+              <button
+                type="button"
+                onClick={() =>
+                  setShareModalData({
+                    roomId: activeRoomId,
+                    roomCode: effectiveRoomCode,
+                    roomTitle: room.title,
+                    maxParticipants: effectiveMaxParticipants,
+                    justCreated: false,
+                  })
+                }
+                className="h-9 px-3 rounded-xl bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Bagikan</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={muted ? 'Nyalakan suara' : 'Bisukan suara'}
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-[#9AA6BF] hover:text-[#F4F6FB] hover:bg-white/8 transition-colors cursor-pointer"
+            >
+              {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+            </button>
+
+            {!activeRoomId && (
+              <button
+                type="button"
+                onClick={() => void handleOpenOwnerPanel()}
+                className="h-9 px-3 rounded-xl bg-[#121726] hover:bg-[#1A2135] border border-[#EF4444]/40 text-xs sm:text-sm font-semibold text-[#F4F6FB] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Crown className="w-3.5 h-3.5 text-[#F87171]" />
+                <span>Owner</span>
+              </button>
+            )}
+
+            {activeRoomId && room && !roomNotFound && (
+              <button
+                type="button"
+                onClick={() => setAdminModalOpen(true)}
+                className="hidden lg:inline-flex h-9 px-3.5 rounded-xl bg-[#121726] hover:bg-[#1A2135] border border-[#2563EB]/40 text-sm font-semibold text-[#F4F6FB] items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ShieldCheck className={`w-4 h-4 ${isAdminUnlocked ? 'text-[#60A5FA]' : 'text-[#9AA6BF]'}`} />
+                <span>Admin</span>
+              </button>
+            )}
+          </div>
+        </div>
+        <div
+          className="h-[2px] w-full bg-gradient-to-r from-[#DC2626] via-[#2563EB] to-[#DC2626] opacity-80"
+          aria-hidden="true"
+        />
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 w-full">
+        {!activeRoomId ? (
+          <LobbyView
+            rooms={lobbyRooms}
+            loadingRooms={loadingLobby}
+            creating={creatingRoom}
+            createError={createRoomError}
+            joinError={joinRoomError}
+            onCreateRoom={handleCreateRoom}
+            onJoinRoomByCode={handleJoinRoomByCode}
+            onClearErrors={() => {
+              setCreateRoomError(null);
+              setJoinRoomError(null);
+            }}
+          />
+        ) : roomNotFound ? (
+          <div className="min-h-[calc(100dvh-56px)] flex items-center justify-center p-6">
+            <div className="w-full max-w-md bg-[#121726] border border-white/10 rounded-3xl p-6 text-center space-y-5">
+              <div className="space-y-2">
+                <h1 className="font-display text-2xl font-bold text-[#F4F6FB]">Room tidak ditemukan</h1>
+                <p className="text-sm text-[#9AA6BF]">
+                  Kode room <span className="font-mono text-[#F87171]">{effectiveRoomCode}</span> tidak tersedia atau sudah dihapus.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleBackToLobby}
+                className="w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#3B82F6] text-white font-semibold text-sm cursor-pointer"
+              >
+                Kembali ke Beranda
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-6 pb-24 lg:pb-10 space-y-4">
+            {/* Active Room Title & Code Strip */}
+            {roomReady && room && (
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h1 className="font-display text-xl sm:text-2xl font-bold text-[#F4F6FB] tracking-tight break-words">
+                  {room.title}
+                </h1>
+                <p className="text-xs sm:text-sm text-[#9AA6BF] whitespace-nowrap">
+                  Kode <span className="font-mono font-semibold text-[#60A5FA]">{effectiveRoomCode}</span>
+                  <span className="mx-2" aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">
+                    {participants.length}/{effectiveMaxParticipants} peserta
+                  </span>
+                  <span className="mx-2" aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">
+                    {effectiveTotalWinners} pemenang
+                  </span>
+                </p>
+              </div>
+            )}
+
+            {!roomReady ? (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div className="lg:col-span-7 h-[420px] rounded-3xl bg-[#121726] border border-white/10 animate-pulse" />
+                <div className="lg:col-span-5 space-y-4">
+                  <div className="h-28 rounded-2xl bg-[#121726] border border-white/10 animate-pulse" />
+                  <div className="h-64 rounded-2xl bg-[#121726] border border-white/10 animate-pulse" />
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+                {/* WHEEL COLUMN */}
+                <section
+                  className={`lg:col-span-7 flex flex-col items-center space-y-5 ${
+                    mobileTab === 'wheel' ? 'flex' : 'hidden lg:flex'
+                  }`}
+                  aria-label="Roda spin undian"
+                >
+                  <div className="w-full lg:hidden">
+                    <TimerBanner
+                      status={room?.status ?? 'idle'}
+                      durationSeconds={effectiveDurationSeconds}
+                      remainingMs={remainingMs}
+                      isClosed={isClosed}
+                      isFull={isFull}
+                      participantCount={participants.length}
+                      maxParticipants={effectiveMaxParticipants}
+                      busy={adminBusy}
+                      onStartTimer={handleStartTimer}
+                      onStopTimer={handleStopTimer}
+                      onResetTimer={handleResetTimer}
+                    />
+                  </div>
+
+                  <div className="w-full bg-[#121726] border border-white/10 rounded-3xl px-4 py-6 sm:p-8 flex flex-col items-center gap-6">
+                    <SpinWheel
+                      participants={participants}
+                      rotationDeg={wheelRotation}
+                      targetRotationDeg={targetRotation}
+                      spinTriggerKey={spinTriggerKey}
+                      muted={muted}
+                      onSpinComplete={handleSpinComplete}
+                    />
+
+                    <div className="w-full max-w-sm space-y-2.5 text-center">
+                      <button
+                        type="button"
+                        disabled={isSpinning || participants.length === 0 || allWinnersDrawn}
+                        onClick={() => void triggerSpin()}
+                        className="w-full h-15 rounded-2xl bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] active:scale-[0.98] text-white font-display font-bold text-lg sm:text-xl tracking-wide flex items-center justify-center gap-2.5 transition-all cursor-pointer shadow-[0_8px_28px_rgba(220,38,38,0.38)] disabled:opacity-40 disabled:shadow-none disabled:cursor-not-allowed"
+                      >
+                        <Disc3 className={`w-6 h-6 shrink-0 ${isSpinning ? 'animate-spin' : ''}`} />
+                        <span>
+                          {isSpinning
+                            ? 'MEMUTAR...'
+                            : allWinnersDrawn
+                              ? 'SEMUA PEMENANG TERPILIH'
+                              : 'SPIN'}
+                        </span>
+                      </button>
+
+                      {participants.length === 0 ? (
+                        <p className="text-xs text-[#9AA6BF]">
+                          Tambahkan minimal 1 peserta di Daftar untuk memutar roda.
+                        </p>
+                      ) : allWinnersDrawn && !isSpinning ? (
+                        <div className="space-y-0.5">
+                          <p className="text-sm font-bold text-[#F87171]">
+                            {effectiveTotalWinners > 1
+                              ? `Semua ${effectiveTotalWinners} pemenang sudah terpilih!`
+                              : 'Pemenang sudah terpilih!'}
+                          </p>
+                          <p className="text-xs text-[#9AA6BF]">
+                            Reset putaran di menu Admin jika ingin spin ulang.
+                          </p>
+                        </div>
+                      ) : !isSpinning && effectiveTotalWinners > 1 && effectiveDrawnCount > 0 ? (
+                        <div className="space-y-0.5">
+                          <p className="text-sm font-bold text-[#60A5FA]">
+                            {remainingSpins}x spin lagi ya!
+                          </p>
+                          {room?.spinTargetName && (
+                            <p className="text-xs text-[#9AA6BF]">
+                              Terakhir: <span className="font-semibold text-[#F4F6FB]">{room.spinTargetName}</span>
+                            </p>
+                          )}
+                        </div>
+                      ) : room?.spinTargetName && !isSpinning ? (
+                        <p className="text-sm text-[#9AA6BF]">
+                          Pemenang terakhir:{' '}
+                          <span className="font-semibold text-[#F4F6FB]">{room.spinTargetName}</span>
+                        </p>
+                      ) : (
+                        <p className="text-xs text-[#9AA6BF]">
+                          Target {effectiveTotalWinners} pemenang · {participants.length} nama siap diundi.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {winners.length > 0 && (
+                    <div className="w-full bg-[#121726] border border-white/10 rounded-2xl px-5 py-4 space-y-2">
+                      <p className="text-xs font-medium text-[#60A5FA]">Pemenang sebelumnya</p>
+                      <p className="text-sm text-[#F4F6FB] leading-relaxed">
+                        {winners
+                          .slice(0, 8)
+                          .map((w) => `#${w.round} ${w.name}`)
+                          .join(' · ')}
+                      </p>
+                    </div>
+                  )}
+                </section>
+
+                {/* TIMER + JOIN + LIST COLUMN */}
+                <section
+                  className={`lg:col-span-5 space-y-4 ${
+                    mobileTab === 'list' ? 'block' : 'hidden lg:block'
+                  }`}
+                  aria-label="Timer dan daftar peserta"
+                >
+                  <TimerBanner
+                    status={room?.status ?? 'idle'}
+                    durationSeconds={effectiveDurationSeconds}
+                    remainingMs={remainingMs}
+                    isClosed={isClosed}
+                    isFull={isFull}
+                    participantCount={participants.length}
+                    maxParticipants={effectiveMaxParticipants}
+                    busy={adminBusy}
+                    onStartTimer={handleStartTimer}
+                    onStopTimer={handleStopTimer}
+                    onResetTimer={handleResetTimer}
+                  />
+
+                  <ParticipantPanel
+                    participants={participants}
+                    maxParticipants={effectiveMaxParticipants}
+                    isClosed={isClosed}
+                    isFull={isFull}
+                    loading={loadingList}
+                    submitting={joining}
+                    errorMsg={joinError}
+                    successMsg={joinSuccess}
+                    isAdminUnlocked={isAdminUnlocked}
+                    onJoin={handleJoin}
+                    onClearFeedback={() => {
+                      setJoinError(null);
+                      setJoinSuccess(null);
+                    }}
+                    onRemoveParticipant={(p) => void handleRemoveParticipant(p)}
+                    lastJoinedId={lastJoinedId}
+                  />
+                </section>
+
+                {/* MOBILE ADMIN TAB */}
+                <section
+                  className={`lg:hidden ${mobileTab === 'admin' ? 'block' : 'hidden'}`}
+                  aria-label="Panel admin"
+                >
+                  {room && (
+                    <AdminPanel
+                      isUnlocked={isAdminUnlocked}
+                      roomTitle={room.title}
+                      roomCode={effectiveRoomCode}
+                      pinHash={room.pinHash}
+                      status={room.status}
+                      durationSeconds={effectiveDurationSeconds}
+                      participantCount={participants.length}
+                      maxParticipants={effectiveMaxParticipants}
+                      totalWinners={effectiveTotalWinners}
+                      drawnCount={effectiveDrawnCount}
+                      winners={winners}
+                      busy={adminBusy}
+                      onUnlock={() => setUnlockedRooms((prev) => ({ ...prev, [activeRoomId]: true }))}
+                      onLock={() => setUnlockedRooms((prev) => ({ ...prev, [activeRoomId]: false }))}
+                      onStartTimer={handleStartTimer}
+                      onStopTimer={handleStopTimer}
+                      onResetTimer={handleResetTimer}
+                      onResetList={handleResetList}
+                      onResetDrawnCount={handleResetDrawnCount}
+                      onClearWinners={handleClearWinners}
+                      onUpdateRoomSettings={handleUpdateRoomSettings}
+                      onChangePin={handleChangePin}
+                    />
+                  )}
+                </section>
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Mobile Bottom Tab Bar (only inside an active room) */}
+      {activeRoomId && room && !roomNotFound && (
+        <nav
+          aria-label="Navigasi utama"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#0B0E17]/95 backdrop-blur-md border-t border-white/10 pb-safe"
+        >
+          <div className="grid grid-cols-3 h-14 max-w-md mx-auto">
+            <button
+              type="button"
+              onClick={() => setMobileTab('list')}
+              className={`flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                mobileTab === 'list' ? 'text-[#60A5FA]' : 'text-[#9AA6BF]'
+              }`}
+            >
+              <Users className="w-5 h-5" />
+              <span className="text-[11px] font-semibold whitespace-nowrap">
+                Daftar ({participants.length}/{effectiveMaxParticipants})
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileTab('wheel')}
+              className={`flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                mobileTab === 'wheel' ? 'text-[#F87171]' : 'text-[#9AA6BF]'
+              }`}
+            >
+              <Disc3 className={`w-5 h-5 ${isSpinning ? 'animate-spin' : ''}`} />
+              <span className="text-[11px] font-semibold whitespace-nowrap">Roda Spin</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileTab('admin')}
+              className={`flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                mobileTab === 'admin' ? 'text-[#60A5FA]' : 'text-[#9AA6BF]'
+              }`}
+            >
+              <ShieldCheck className="w-5 h-5" />
+              <span className="text-[11px] font-semibold whitespace-nowrap">Admin</span>
+            </button>
+          </div>
+        </nav>
+      )}
+
+      {/* Desktop Admin Modal */}
+      {adminModalOpen && activeRoomId && room && (
+        <div
+          className="hidden lg:flex fixed inset-0 z-40 items-center justify-center p-6 bg-black/70 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Panel Admin"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAdminModalOpen(false);
+          }}
+        >
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scroll animate-modal-pop">
+            <AdminPanel
+              isUnlocked={isAdminUnlocked}
+              roomTitle={room.title}
+              roomCode={effectiveRoomCode}
+              pinHash={room.pinHash}
+              status={room.status}
+              durationSeconds={effectiveDurationSeconds}
+              participantCount={participants.length}
+              maxParticipants={effectiveMaxParticipants}
+              totalWinners={effectiveTotalWinners}
+              drawnCount={effectiveDrawnCount}
+              winners={winners}
+              busy={adminBusy}
+              onUnlock={() => setUnlockedRooms((prev) => ({ ...prev, [activeRoomId]: true }))}
+              onLock={() => setUnlockedRooms((prev) => ({ ...prev, [activeRoomId]: false }))}
+              onStartTimer={handleStartTimer}
+              onStopTimer={handleStopTimer}
+              onResetTimer={handleResetTimer}
+              onResetList={handleResetList}
+              onResetDrawnCount={handleResetDrawnCount}
+              onClearWinners={handleClearWinners}
+              onUpdateRoomSettings={handleUpdateRoomSettings}
+              onChangePin={handleChangePin}
+              onCloseModal={() => setAdminModalOpen(false)}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Share Room Modal (after creation or clicking Bagikan) */}
+      {shareModalData && (
+        <ShareRoomModal
+          roomTitle={shareModalData.roomTitle}
+          roomId={shareModalData.roomId}
+          roomCode={shareModalData.roomCode}
+          maxParticipants={shareModalData.maxParticipants}
+          justCreated={shareModalData.justCreated}
+          onEnterRoom={() => {
+            const targetId = shareModalData.roomId;
+            setShareModalData(null);
+            setRoomIdInUrl(targetId);
+            setActiveRoomId(targetId);
+            setMobileTab('list');
+          }}
+          onClose={() => setShareModalData(null)}
+        />
+      )}
+
+      {/* Owner Web Panel (from Lobby header) */}
+      {ownerModalOpen && (
+        <OwnerPanel
+          ownerPinHash={ownerPinHash}
+          loadingConfig={loadingOwnerConfig}
+          roomCount={lobbyRooms.length}
+          nextRoomNumber={nextRoomNumber}
+          busy={ownerBusy}
+          onSetupPin={handleSetupOwnerPin}
+          onChangePin={handleChangeOwnerPin}
+          onResetAllWinners={handleOwnerResetAllWinners}
+          onResetCounterOnly={handleOwnerResetCounterOnly}
+          onResetAllRooms={handleOwnerResetAllRooms}
+          onClose={() => setOwnerModalOpen(false)}
+        />
+      )}
+
+      {/* Winner Reveal Modal */}
+      {activeWinner && (
+        <WinnerModal
+          winnerName={activeWinner.name}
+          winnerId={activeWinner.id}
+          winnerOrderNumber={Math.min(effectiveTotalWinners, effectiveDrawnCount + 1)}
+          totalWinners={effectiveTotalWinners}
+          remainingSpins={Math.max(0, effectiveTotalWinners - (effectiveDrawnCount + 1))}
+          canRemove={activeWinnerStillInList}
+          canSpinAgain={canSpinAgainAfterWinner && effectiveDrawnCount + 1 < effectiveTotalWinners}
+          muted={muted}
+          busy={adminBusy}
+          onRemoveAndSpin={() => void handleRemoveWinnerAndSpin()}
+          onSpinAgain={() => void handleSpinAgainOnly()}
+          onClose={() => void handleCloseWinnerModal()}
+        />
+      )}
+
+      {/* Subtle Toast Feedback */}
+      {toast && (
+        <div
+          role="status"
+          className="fixed bottom-18 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#1A2135] border border-[#3B82F6]/40 text-sm font-medium text-[#F4F6FB] shadow-[0_12px_32px_rgba(0,0,0,0.55)] whitespace-nowrap"
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <SpinListApp />
+    </ErrorBoundary>
+  );
+}
