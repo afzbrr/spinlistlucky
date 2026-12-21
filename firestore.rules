@@ -129,7 +129,15 @@ service cloud.firestore {
 
       allow create: if isValidRoomId(roomId)
         && isValidRoom(incoming())
-        && incoming().status == 'idle'
+        && (
+          incoming().status == 'idle'
+          || (
+            incoming().status == 'running'
+            && incoming().endsAt is timestamp
+            && incoming().endsAtMs is int
+            && incoming().endsAtMs > 0
+          )
+        )
         && incoming().spinNonce == 0
         && (!('participantCount' in incoming()) || incoming().participantCount == 0)
         && incoming().updatedAt == request.time;

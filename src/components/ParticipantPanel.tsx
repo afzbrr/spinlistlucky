@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Lock, Search, Trash2, UserPlus, Users } from 'lucide-react';
+import { CheckCircle2, Lock, Search, Trash2, UserPlus, Users } from 'lucide-react';
 import { MAX_NAME_LENGTH, type ParticipantData } from '../types';
 import { formatTimeHHMMSS } from '../utils/helpers';
 
@@ -17,6 +17,7 @@ interface ParticipantPanelProps {
   onClearFeedback: () => void;
   onRemoveParticipant: (participant: ParticipantData) => void;
   lastJoinedId: string | null;
+  myJoinedEntry: { id: string; name: string } | null;
 }
 
 export function ParticipantPanel({
@@ -33,13 +34,14 @@ export function ParticipantPanel({
   onClearFeedback,
   onRemoveParticipant,
   lastJoinedId,
+  myJoinedEntry,
 }: ParticipantPanelProps) {
   const [nameInput, setNameInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (isClosed || isFull || submitting) return;
+    if (isClosed || isFull || submitting || myJoinedEntry) return;
     const ok = await onJoin(nameInput);
     if (ok) {
       setNameInput('');
@@ -57,7 +59,19 @@ export function ParticipantPanel({
     <div className="space-y-4">
       {/* Join Form */}
       <div className="bg-[#121726] border border-white/10 rounded-2xl p-4 sm:p-5">
-        {isClosed || isFull ? (
+        {myJoinedEntry ? (
+          <div className="flex flex-col items-center justify-center py-5 text-center space-y-2">
+            <div className="w-11 h-11 rounded-2xl bg-[#2563EB]/20 text-[#60A5FA] flex items-center justify-center">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
+            <p className="text-base font-semibold text-[#F4F6FB]">
+              Kamu sudah terdaftar
+            </p>
+            <p className="text-sm text-[#9AA6BF]">
+              Terdaftar sebagai <span className="font-semibold text-[#F4F6FB]">{myJoinedEntry.name}</span>. 1 orang hanya bisa memasukkan 1 nama.
+            </p>
+          </div>
+        ) : isClosed || isFull ? (
           <div className="flex flex-col items-center justify-center py-5 text-center space-y-2">
             <div className="w-11 h-11 rounded-2xl bg-[#EF4444]/18 text-[#F87171] flex items-center justify-center">
               <Lock className="w-5 h-5" />

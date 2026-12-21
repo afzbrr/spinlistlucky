@@ -232,8 +232,8 @@ export function LobbyView({
             <div className="pt-3 border-t border-white/8 space-y-1.5 text-xs text-[#9AA6BF]">
               <p className="font-semibold text-[#F4F6FB]">Cara main singkat:</p>
               <ol className="space-y-1 list-decimal list-inside">
-                <li>Saat room dibuka, timer pendaftaran otomatis langsung berjalan.</li>
-                <li>Peserta ketik nama lalu klik <span className="text-[#F4F6FB] font-medium">Masuk List</span> sebelum waktu habis.</li>
+                <li>Saat room selesai dibuat, timer pendaftaran otomatis langsung berjalan.</li>
+                <li>Peserta ketik nama lalu klik <span className="text-[#F4F6FB] font-medium">Masuk List</span> (1 perangkat = 1 nama).</li>
                 <li>Setelah waktu habis atau peserta penuh, host putar roda sampai semua pemenang terpilih.</li>
               </ol>
             </div>
@@ -444,7 +444,7 @@ export function LobbyView({
                 </label>
               </div>
               <p className="text-xs text-[#9AA6BF]">
-                Waktu otomatis berjalan begitu room dibuka lewat tombol masuk, kode, atau link.
+                Waktu pendaftaran langsung berjalan begitu room selesai dibuat.
               </p>
             </div>
 

@@ -100,7 +100,7 @@ export function getRoomShareUrl(roomId: string): string {
   return `${url.origin}${url.pathname}?${slug}`;
 }
 
-const DEFAULT_PUBLIC_WEB_URL = 'https://spin-list-lucky.vercel.app';
+const DEFAULT_PUBLIC_WEB_URL = 'https://spinlistlucky.vercel.app';
 const CUSTOM_WEB_URL_KEY = 'spinlist_custom_web_url';
 
 export function getSavedPublicWebUrl(): string {

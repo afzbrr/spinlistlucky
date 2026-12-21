@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, Check, Pencil, Share2, X } from 'lucide-react';
+import { ArrowRight, Check, Copy, Pencil, Share2, X } from 'lucide-react';
 import {
   buildShareMessage,
   copyTextToClipboard,
@@ -28,6 +28,7 @@ export function ShareRoomModal({
   const [webUrl, setWebUrl] = useState<string>(() => getSavedPublicWebUrl());
   const [editingUrl, setEditingUrl] = useState(false);
   const [draftUrl, setDraftUrl] = useState<string>(webUrl);
+  const [copied, setCopied] = useState(false);
   const [sharedDone, setSharedDone] = useState(false);
 
   const shareText = buildShareMessage({
@@ -47,6 +48,14 @@ export function ShareRoomModal({
     setWebUrl(saved);
     setDraftUrl(saved);
     setEditingUrl(false);
+  };
+
+  const handleCopy = async () => {
+    const ok = await copyTextToClipboard(shareText);
+    if (ok) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    }
   };
 
   const handleShare = async () => {
@@ -182,29 +191,49 @@ export function ShareRoomModal({
           </ol>
         </div>
 
-        {/* Single primary Share action */}
+        {/* Copy & Share actions (both include link + code + tutorial) */}
         <div className="space-y-2.5 pt-1">
-          <button
-            type="button"
-            onClick={() => void handleShare()}
-            className={`w-full h-13 rounded-2xl text-white font-display font-bold text-base flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-              sharedDone
-                ? 'bg-[#1D4ED8]'
-                : 'bg-[#2563EB] hover:bg-[#3B82F6] active:bg-[#1D4ED8]'
-            }`}
-          >
-            {sharedDone ? (
-              <>
-                <Check className="w-5 h-5" />
-                <span>Pesan & Tutorial Disalin!</span>
-              </>
-            ) : (
-              <>
-                <Share2 className="w-5 h-5" />
-                <span>Bagikan</span>
-              </>
-            )}
-          </button>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => void handleCopy()}
+              className="h-13 rounded-2xl bg-[#1A2135] hover:bg-[#222B44] border border-white/12 text-[#F4F6FB] font-display font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              {copied ? (
+                <>
+                  <Check className="w-4 h-4 text-[#60A5FA]" />
+                  <span>Disalin!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-4 h-4" />
+                  <span>Salin</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleShare()}
+              className={`h-13 rounded-2xl text-white font-display font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                sharedDone
+                  ? 'bg-[#1D4ED8]'
+                  : 'bg-[#2563EB] hover:bg-[#3B82F6] active:bg-[#1D4ED8]'
+              }`}
+            >
+              {sharedDone ? (
+                <>
+                  <Check className="w-4 h-4" />
+                  <span>Dibagikan!</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-4 h-4" />
+                  <span>Bagikan</span>
+                </>
+              )}
+            </button>
+          </div>
 
           {justCreated && onEnterRoom ? (
             <button

@@ -95,6 +95,33 @@ function setRoomIdInUrl(roomId: string | null): void {
   window.history.replaceState({}, '', target);
 }
 
+const JOINED_ROOMS_STORAGE_KEY = 'spinlist_joined_rooms_v1';
+type JoinedEntry = { id: string; name: string };
+
+function readJoinedRooms(): Record<string, JoinedEntry> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(JOINED_ROOMS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === 'object') {
+      return parsed as Record<string, JoinedEntry>;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return {};
+}
+
+function writeJoinedRooms(map: Record<string, JoinedEntry>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(JOINED_ROOMS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function SpinListApp() {
   const [activeRoomId, setActiveRoomId] = useState<string | null>(() => readRoomIdFromUrl());
   const [lobbyRooms, setLobbyRooms] = useState<RoomData[]>([]);
@@ -143,6 +170,7 @@ function SpinListApp() {
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joinSuccess, setJoinSuccess] = useState<string | null>(null);
   const [lastJoinedId, setLastJoinedId] = useState<string | null>(null);
+  const [joinedRooms, setJoinedRooms] = useState<Record<string, JoinedEntry>>(() => readJoinedRooms());
 
   // Timer / Admin busy flag & toast
   const [adminBusy, setAdminBusy] = useState(false);
@@ -161,12 +189,13 @@ function SpinListApp() {
 
   const lastHandledNonceRef = useRef<number | null>(null);
   const pendingWinnerRef = useRef<{ id: string; name: string } | null>(null);
-  const autoStartedRoomRef = useRef<string | null>(null);
   const isLocalSpinRef = useRef(false);
   const winnerLoggedForCurrentModalRef = useRef(false);
   const wheelAngleRef = useRef(0);
   const participantsRef = useRef<ParticipantData[]>([]);
   participantsRef.current = participants;
+
+  const myJoinedEntry = activeRoomId ? (joinedRooms[activeRoomId] ?? null) : null;
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -267,39 +296,6 @@ function SpinListApp() {
         setRoom(data);
         setRoomNotFound(false);
         setRoomReady(true);
-
-        // Auto-start registration timer once when entering a room that hasn't started yet
-        if (
-          data.status === 'idle' &&
-          !data.endsAt &&
-          !data.endsAtMs &&
-          autoStartedRoomRef.current !== activeRoomId
-        ) {
-          autoStartedRoomRef.current = activeRoomId;
-          const durSec =
-            typeof data.durationSeconds === 'number' && data.durationSeconds >= MIN_DURATION_SECONDS
-              ? data.durationSeconds
-              : Math.max(MIN_DURATION_SECONDS, (data.durationMinutes || 5) * 60);
-          const durMin = Math.max(MIN_DURATION_MINUTES, Math.min(MAX_DURATION_MINUTES, Math.ceil(durSec / 60)));
-          void runTransaction(db, async (tx) => {
-            const latest = await tx.get(roomRef);
-            if (!latest.exists()) return;
-            const latestData = latest.data() as RoomData;
-            if (latestData.status === 'idle' && !latestData.endsAt && !latestData.endsAtMs) {
-              const targetEndsMs = Date.now() + durSec * 1000;
-              tx.update(roomRef, {
-                status: 'running',
-                durationMinutes: durMin,
-                durationSeconds: durSec,
-                endsAt: Timestamp.fromMillis(targetEndsMs),
-                endsAtMs: targetEndsMs,
-                updatedAt: serverTimestamp(),
-              });
-            }
-          }).catch(() => {
-            // Another client may have started the timer simultaneously
-          });
-        }
 
         if (lastHandledNonceRef.current === null) {
           lastHandledNonceRef.current = data.spinNonce;
@@ -412,6 +408,20 @@ function SpinListApp() {
     return () => window.clearInterval(id);
   }, [room?.status, room?.endsAtMs]);
 
+  // If the admin reset the participant list (empty after load), unlock this device for the new round
+  useEffect(() => {
+    if (!activeRoomId || !roomReady || loadingList) return;
+    if (participants.length === 0 && joinedRooms[activeRoomId]) {
+      setJoinedRooms((prev) => {
+        if (!prev[activeRoomId]) return prev;
+        const next = { ...prev };
+        delete next[activeRoomId];
+        writeJoinedRooms(next);
+        return next;
+      });
+    }
+  }, [activeRoomId, roomReady, loadingList, participants.length, joinedRooms]);
+
   const effectiveRoomCode = useMemo(() => {
     if (room?.roomCode) return room.roomCode.toLowerCase();
     return activeRoomId ? activeRoomId.toLowerCase() : '';
@@ -522,6 +532,7 @@ function SpinListApp() {
           throw new Error('NO_CODE_AVAILABLE');
         }
 
+        const startEndsMs = Date.now() + clampedSec * 1000;
         tx.set(chosenRef, {
           title: input.title,
           roomCode: numericRoomCode,
@@ -529,11 +540,11 @@ function SpinListApp() {
           participantCount: 0,
           totalWinners: clampedWinners,
           drawnCount: 0,
-          status: 'idle',
+          status: 'running',
           durationMinutes: clampedMin,
           durationSeconds: clampedSec,
-          endsAt: null,
-          endsAtMs: null,
+          endsAt: Timestamp.fromMillis(startEndsMs),
+          endsAtMs: startEndsMs,
           pinHash,
           spinNonce: 0,
           spinTargetId: null,
@@ -629,7 +640,6 @@ function SpinListApp() {
   };
 
   const handleBackToLobby = () => {
-    autoStartedRoomRef.current = null;
     setRoomIdInUrl(null);
     setActiveRoomId(null);
     setAdminModalOpen(false);
@@ -638,9 +648,13 @@ function SpinListApp() {
     setCreateRoomError(null);
   };
 
-  // Duplicate-proof & max-cap-proof atomic join
+  // Duplicate-proof, 1-per-device & max-cap-proof atomic join
   const handleJoin = async (rawName: string): Promise<boolean> => {
     if (!activeRoomId) return false;
+    if (myJoinedEntry) {
+      setJoinError(`Kamu sudah terdaftar sebagai "${myJoinedEntry.name}". 1 orang hanya bisa memasukkan 1 nama.`);
+      return false;
+    }
     const cleanName = sanitizeDisplayName(rawName);
     if (!cleanName) {
       setJoinError('Nama tidak boleh kosong.');
@@ -710,6 +724,11 @@ function SpinListApp() {
         });
       });
 
+      setJoinedRooms((prev) => {
+        const next = { ...prev, [activeRoomId]: { id: normalizedId, name: cleanName } };
+        writeJoinedRooms(next);
+        return next;
+      });
       setLastJoinedId(normalizedId);
       setJoinSuccess(`${cleanName} berhasil masuk list!`);
       window.setTimeout(() => {
@@ -1009,6 +1028,13 @@ function SpinListApp() {
         updatedAt: serverTimestamp(),
       });
 
+      setJoinedRooms((prev) => {
+        if (!prev[activeRoomId]) return prev;
+        const next = { ...prev };
+        delete next[activeRoomId];
+        writeJoinedRooms(next);
+        return next;
+      });
       setActiveWinner(null);
       showToast('Semua peserta berhasil direset.');
     } catch (error) {
@@ -1260,6 +1286,8 @@ function SpinListApp() {
         nextNumber: 1,
         updatedAt: serverTimestamp(),
       });
+      setJoinedRooms({});
+      writeJoinedRooms({});
       setNextRoomNumber(1);
       setOwnerModalOpen(false);
       showToast('Semua room dihapus & link mulai lagi dari spinlistlucky01.');
@@ -1567,6 +1595,7 @@ function SpinListApp() {
                     }}
                     onRemoveParticipant={(p) => void handleRemoveParticipant(p)}
                     lastJoinedId={lastJoinedId}
+                    myJoinedEntry={myJoinedEntry}
                   />
                 </section>
 
