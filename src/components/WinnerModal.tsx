@@ -10,6 +10,7 @@ interface WinnerModalProps {
   remainingSpins: number;
   canRemove: boolean;
   canSpinAgain: boolean;
+  isHost?: boolean;
   muted: boolean;
   busy: boolean;
   onRemoveAndSpin: () => void;
@@ -39,6 +40,7 @@ export function WinnerModal({
   remainingSpins,
   canRemove,
   canSpinAgain,
+  isHost = true,
   muted,
   busy,
   onRemoveAndSpin,
@@ -166,7 +168,15 @@ export function WinnerModal({
         </p>
 
         <div className="space-y-2.5">
-          {showNextPrompt ? (
+          {!isHost ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full h-12 px-5 rounded-2xl bg-[#2563EB] hover:bg-[#3B82F6] text-white font-semibold text-sm transition-colors cursor-pointer"
+            >
+              Tutup
+            </button>
+          ) : showNextPrompt ? (
             <>
               {canRemove && (
                 <button

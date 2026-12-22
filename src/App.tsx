@@ -22,7 +22,7 @@ import {
   type Query,
   type QuerySnapshot,
 } from 'firebase/firestore';
-import { ChevronLeft, Crown, Disc3, Share2, ShieldCheck, Users, Volume2, VolumeX } from 'lucide-react';
+import { ChevronLeft, Crown, Disc3, Lock, Share2, ShieldCheck, Users, Volume2, VolumeX } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LobbyView, type CreateRoomInput } from './components/LobbyView';
@@ -122,6 +122,32 @@ function writeJoinedRooms(map: Record<string, JoinedEntry>): void {
   }
 }
 
+const ADMIN_ROOMS_STORAGE_KEY = 'spinlist_admin_rooms_v1';
+
+function readAdminRooms(): Record<string, boolean> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(ADMIN_ROOMS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === 'object') {
+      return parsed as Record<string, boolean>;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return {};
+}
+
+function writeAdminRooms(map: Record<string, boolean>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(ADMIN_ROOMS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function SpinListApp() {
   const [activeRoomId, setActiveRoomId] = useState<string | null>(() => readRoomIdFromUrl());
   const [lobbyRooms, setLobbyRooms] = useState<RoomData[]>([]);
@@ -154,8 +180,21 @@ function SpinListApp() {
   const [loadingOwnerConfig, setLoadingOwnerConfig] = useState(false);
   const [nextRoomNumber, setNextRoomNumber] = useState(1);
   const [ownerBusy, setOwnerBusy] = useState(false);
-  const [unlockedRooms, setUnlockedRooms] = useState<Record<string, boolean>>({});
+  const [unlockedRooms, setUnlockedRooms] = useState<Record<string, boolean>>(() => readAdminRooms());
   const isAdminUnlocked = activeRoomId ? Boolean(unlockedRooms[activeRoomId]) : false;
+
+  const setRoomUnlocked = useCallback((roomId: string, unlocked: boolean) => {
+    setUnlockedRooms((prev) => {
+      const next = { ...prev };
+      if (unlocked) {
+        next[roomId] = true;
+      } else {
+        delete next[roomId];
+      }
+      writeAdminRooms(next);
+      return next;
+    });
+  }, []);
 
   const [muted, setMuted] = useState<boolean>(() => {
     try {
@@ -563,7 +602,7 @@ function SpinListApp() {
       });
 
       setNextRoomNumber(result.nextNum);
-      setUnlockedRooms((prev) => ({ ...prev, [result.roomId]: true }));
+      setRoomUnlocked(result.roomId, true);
       setShareModalData({
         roomId: result.roomId,
         roomCode: result.roomCode,
@@ -764,9 +803,13 @@ function SpinListApp() {
     }
   };
 
-  // Trigger a fair synchronized wheel spin
+  // Trigger a fair synchronized wheel spin (host / admin only)
   const triggerSpin = useCallback(async (overrideList?: ParticipantData[]) => {
     if (!activeRoomId) return;
+    if (!isAdminUnlocked) {
+      showToast('Hanya pembuat room / admin yang bisa memutar roda.');
+      return;
+    }
     if (effectiveDrawnCount >= effectiveTotalWinners) {
       showToast(`Semua ${effectiveTotalWinners} pemenang sudah terpilih.`);
       return;
@@ -812,7 +855,7 @@ function SpinListApp() {
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `rooms/${activeRoomId}`);
     }
-  }, [activeRoomId, effectiveDrawnCount, effectiveTotalWinners, isSpinning, room?.spinNonce, showToast]);
+  }, [activeRoomId, effectiveDrawnCount, effectiveTotalWinners, isAdminUnlocked, isSpinning, room?.spinNonce, showToast]);
 
   const handleSpinComplete = useCallback(() => {
     setIsSpinning(false);
@@ -1288,6 +1331,8 @@ function SpinListApp() {
       });
       setJoinedRooms({});
       writeJoinedRooms({});
+      setUnlockedRooms({});
+      writeAdminRooms({});
       setNextRoomNumber(1);
       setOwnerModalOpen(false);
       showToast('Semua room dihapus & link mulai lagi dari spinlistlucky01.');
@@ -1491,21 +1536,49 @@ function SpinListApp() {
                     <div className="w-full max-w-sm space-y-2.5 text-center">
                       <button
                         type="button"
-                        disabled={isSpinning || participants.length === 0 || allWinnersDrawn}
+                        disabled={!isAdminUnlocked || isSpinning || participants.length === 0 || allWinnersDrawn}
                         onClick={() => void triggerSpin()}
-                        className="w-full h-15 rounded-2xl bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] active:scale-[0.98] text-white font-display font-bold text-lg sm:text-xl tracking-wide flex items-center justify-center gap-2.5 transition-all cursor-pointer shadow-[0_8px_28px_rgba(220,38,38,0.38)] disabled:opacity-40 disabled:shadow-none disabled:cursor-not-allowed"
+                        className="w-full h-15 rounded-2xl bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] active:scale-[0.98] text-white font-display font-bold text-base sm:text-lg tracking-wide flex items-center justify-center gap-2.5 transition-all cursor-pointer shadow-[0_8px_28px_rgba(220,38,38,0.38)] disabled:opacity-45 disabled:shadow-none disabled:cursor-not-allowed"
                       >
-                        <Disc3 className={`w-6 h-6 shrink-0 ${isSpinning ? 'animate-spin' : ''}`} />
-                        <span>
-                          {isSpinning
-                            ? 'MEMUTAR...'
-                            : allWinnersDrawn
-                              ? 'SEMUA PEMENANG TERPILIH'
-                              : 'SPIN'}
-                        </span>
+                        {!isAdminUnlocked && !isSpinning && !allWinnersDrawn ? (
+                          <>
+                            <Lock className="w-5 h-5 shrink-0" />
+                            <span>KHUSUS PEMBUAT ROOM</span>
+                          </>
+                        ) : (
+                          <>
+                            <Disc3 className={`w-6 h-6 shrink-0 ${isSpinning ? 'animate-spin' : ''}`} />
+                            <span>
+                              {isSpinning
+                                ? 'MEMUTAR...'
+                                : allWinnersDrawn
+                                  ? 'SEMUA PEMENANG TERPILIH'
+                                  : 'SPIN'}
+                            </span>
+                          </>
+                        )}
                       </button>
 
-                      {participants.length === 0 ? (
+                      {!isAdminUnlocked && !isSpinning ? (
+                        <div className="space-y-1">
+                          <p className="text-xs text-[#9AA6BF]">
+                            Hanya pembuat room yang bisa memutar roda.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+                                setAdminModalOpen(true);
+                              } else {
+                                setMobileTab('admin');
+                              }
+                            }}
+                            className="text-xs font-semibold text-[#60A5FA] hover:text-[#93C5FD] underline underline-offset-2 cursor-pointer"
+                          >
+                            Pembuat room? Buka akses Admin
+                          </button>
+                        </div>
+                      ) : participants.length === 0 ? (
                         <p className="text-xs text-[#9AA6BF]">
                           Tambahkan minimal 1 peserta di Daftar untuk memutar roda.
                         </p>
@@ -1618,8 +1691,8 @@ function SpinListApp() {
                       drawnCount={effectiveDrawnCount}
                       winners={winners}
                       busy={adminBusy}
-                      onUnlock={() => setUnlockedRooms((prev) => ({ ...prev, [activeRoomId]: true }))}
-                      onLock={() => setUnlockedRooms((prev) => ({ ...prev, [activeRoomId]: false }))}
+                      onUnlock={() => setRoomUnlocked(activeRoomId, true)}
+                      onLock={() => setRoomUnlocked(activeRoomId, false)}
                       onStartTimer={handleStartTimer}
                       onStopTimer={handleStopTimer}
                       onResetTimer={handleResetTimer}
@@ -1707,8 +1780,8 @@ function SpinListApp() {
               drawnCount={effectiveDrawnCount}
               winners={winners}
               busy={adminBusy}
-              onUnlock={() => setUnlockedRooms((prev) => ({ ...prev, [activeRoomId]: true }))}
-              onLock={() => setUnlockedRooms((prev) => ({ ...prev, [activeRoomId]: false }))}
+              onUnlock={() => setRoomUnlocked(activeRoomId, true)}
+              onLock={() => setRoomUnlocked(activeRoomId, false)}
               onStartTimer={handleStartTimer}
               onStopTimer={handleStopTimer}
               onResetTimer={handleResetTimer}
@@ -1769,6 +1842,7 @@ function SpinListApp() {
           remainingSpins={Math.max(0, effectiveTotalWinners - (effectiveDrawnCount + 1))}
           canRemove={activeWinnerStillInList}
           canSpinAgain={canSpinAgainAfterWinner && effectiveDrawnCount + 1 < effectiveTotalWinners}
+          isHost={isAdminUnlocked}
           muted={muted}
           busy={adminBusy}
           onRemoveAndSpin={() => void handleRemoveWinnerAndSpin()}
