@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Crown, KeyRound, Lock, RotateCcw, Trash2, Trophy, X } from 'lucide-react';
+import { Crown, Eye, EyeOff, KeyRound, Lock, RotateCcw, Trash2, Trophy, X } from 'lucide-react';
 import { hashPin } from '../utils/helpers';
 
 interface OwnerPanelProps {
@@ -18,9 +18,8 @@ interface OwnerPanelProps {
 
 type ConfirmAction = null | 'winners' | 'counter' | 'all';
 
-function onlyDigits(val: string, maxLen = 12): string {
-  return val.replace(/\D/g, '').slice(0, maxLen);
-}
+const MIN_OWNER_PASSWORD_LEN = 4;
+const MAX_OWNER_PASSWORD_LEN = 32;
 
 export function OwnerPanel({
   ownerPinHash,
@@ -43,17 +42,18 @@ export function OwnerPanel({
 
   const [newPin, setNewPin] = useState('');
   const [showChangePin, setShowChangePin] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
 
   const handleSetupSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const cleanPin = pinInput.trim();
-    if (!/^\d{4,12}$/.test(cleanPin)) {
-      setPinError('PIN Owner harus berupa 4–12 digit angka.');
+    if (cleanPin.length < MIN_OWNER_PASSWORD_LEN || cleanPin.length > MAX_OWNER_PASSWORD_LEN) {
+      setPinError(`Sandi Owner harus ${MIN_OWNER_PASSWORD_LEN}–${MAX_OWNER_PASSWORD_LEN} karakter.`);
       return;
     }
     if (cleanPin !== pinConfirm.trim()) {
-      setPinError('Konfirmasi PIN tidak sama.');
+      setPinError('Konfirmasi sandi tidak sama.');
       return;
     }
     setPinError(null);
@@ -67,7 +67,7 @@ export function OwnerPanel({
     e.preventDefault();
     if (!ownerPinHash) return;
     if (!pinInput.trim()) {
-      setPinError('Masukkan PIN Owner terlebih dahulu.');
+      setPinError('Masukkan sandi Owner terlebih dahulu.');
       return;
     }
     setVerifying(true);
@@ -78,7 +78,7 @@ export function OwnerPanel({
         setPinInput('');
         setUnlocked(true);
       } else {
-        setPinError('PIN Owner salah. Coba lagi.');
+        setPinError('Sandi Owner salah. Coba lagi.');
       }
     } finally {
       setVerifying(false);
@@ -88,8 +88,8 @@ export function OwnerPanel({
   const handleSaveNewPin = async (e: FormEvent) => {
     e.preventDefault();
     const clean = newPin.trim();
-    if (!/^\d{4,12}$/.test(clean)) {
-      setPinError('PIN baru harus 4–12 digit angka.');
+    if (clean.length < MIN_OWNER_PASSWORD_LEN || clean.length > MAX_OWNER_PASSWORD_LEN) {
+      setPinError(`Sandi baru harus ${MIN_OWNER_PASSWORD_LEN}–${MAX_OWNER_PASSWORD_LEN} karakter.`);
       return;
     }
     setPinError(null);
@@ -149,35 +149,47 @@ export function OwnerPanel({
         ) : !ownerPinHash ? (
           <form onSubmit={handleSetupSubmit} className="space-y-4">
             <p className="text-sm text-[#CBD5E1] leading-relaxed">
-              Buat PIN Owner pertama kali agar hanya kamu yang bisa membuka panel reset ini.
+              Buat sandi Owner pertama kali agar hanya kamu yang bisa membuka panel reset ini.
             </p>
             <div className="space-y-2.5">
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-[#9AA6BF]">PIN Owner Baru (4–12 digit)</span>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  value={pinInput}
-                  onChange={(e) => {
-                    setPinInput(onlyDigits(e.target.value));
-                    setPinError(null);
-                  }}
-                  placeholder="Ketik PIN Owner"
-                  className="w-full h-12 px-4 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] font-mono tracking-[0.2em] text-base focus:outline-none focus:border-[#EF4444]"
-                />
+                <span className="text-xs font-medium text-[#9AA6BF]">Sandi Owner Baru (4–32 karakter)</span>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    maxLength={MAX_OWNER_PASSWORD_LEN}
+                    value={pinInput}
+                    onChange={(e) => {
+                      setPinInput(e.target.value);
+                      setPinError(null);
+                    }}
+                    placeholder="Ketik sandi Owner"
+                    className="w-full h-12 pl-4 pr-12 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] font-mono text-base focus:outline-none focus:border-[#EF4444]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Sembunyikan sandi' : 'Lihat sandi'}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-[#9AA6BF] hover:text-[#F4F6FB] cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-[#9AA6BF]">Ulangi PIN Owner</span>
+                <span className="text-xs font-medium text-[#9AA6BF]">Ulangi Sandi Owner</span>
                 <input
-                  type="password"
-                  inputMode="numeric"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  maxLength={MAX_OWNER_PASSWORD_LEN}
                   value={pinConfirm}
                   onChange={(e) => {
-                    setPinConfirm(onlyDigits(e.target.value));
+                    setPinConfirm(e.target.value);
                     setPinError(null);
                   }}
-                  placeholder="Ulangi PIN Owner"
-                  className="w-full h-12 px-4 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] font-mono tracking-[0.2em] text-base focus:outline-none focus:border-[#EF4444]"
+                  placeholder="Ulangi sandi Owner"
+                  className="w-full h-12 px-4 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] font-mono text-base focus:outline-none focus:border-[#EF4444]"
                 />
               </label>
             </div>
@@ -187,7 +199,7 @@ export function OwnerPanel({
               disabled={busy}
               className="w-full h-12 rounded-2xl bg-[#DC2626] hover:bg-[#EF4444] text-white font-bold text-sm transition-colors cursor-pointer disabled:opacity-50"
             >
-              {busy ? 'Menyimpan...' : 'Simpan PIN Owner & Masuk'}
+              {busy ? 'Menyimpan...' : 'Simpan Sandi Owner & Masuk'}
             </button>
           </form>
         ) : !unlocked ? (
@@ -195,19 +207,30 @@ export function OwnerPanel({
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-[#9AA6BF] flex items-center gap-1.5">
                 <Lock className="w-3.5 h-3.5" />
-                <span>Masukkan PIN Owner</span>
+                <span>Masukkan Sandi Owner</span>
               </span>
-              <input
-                type="password"
-                inputMode="numeric"
-                value={pinInput}
-                onChange={(e) => {
-                  setPinInput(onlyDigits(e.target.value));
-                  setPinError(null);
-                }}
-                placeholder="PIN Owner"
-                className="w-full h-12 px-4 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] font-mono tracking-[0.2em] text-base focus:outline-none focus:border-[#3B82F6]"
-              />
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  maxLength={MAX_OWNER_PASSWORD_LEN}
+                  value={pinInput}
+                  onChange={(e) => {
+                    setPinInput(e.target.value);
+                    setPinError(null);
+                  }}
+                  placeholder="Sandi Owner"
+                  className="w-full h-12 pl-4 pr-12 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] font-mono text-base focus:outline-none focus:border-[#3B82F6]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Sembunyikan sandi' : 'Lihat sandi'}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-[#9AA6BF] hover:text-[#F4F6FB] cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </label>
             {pinError && <p role="alert" className="text-xs font-medium text-[#FCA5A5]">{pinError}</p>}
             <button
@@ -314,22 +337,33 @@ export function OwnerPanel({
                 className="w-full h-10 rounded-xl text-xs font-semibold text-[#9AA6BF] hover:text-[#F4F6FB] hover:bg-white/6 inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <KeyRound className="w-3.5 h-3.5" />
-                <span>{showChangePin ? 'Tutup Ubah PIN' : 'Ubah PIN Owner'}</span>
+                <span>{showChangePin ? 'Tutup Ubah Sandi' : 'Ubah Sandi Owner'}</span>
               </button>
 
               {showChangePin && (
                 <form onSubmit={handleSaveNewPin} className="flex gap-2">
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    value={newPin}
-                    onChange={(e) => {
-                      setNewPin(onlyDigits(e.target.value));
-                      setPinError(null);
-                    }}
-                    placeholder="PIN baru (4–12 digit)"
-                    className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] font-mono text-sm focus:outline-none focus:border-[#3B82F6]"
-                  />
+                  <div className="relative flex-1 min-w-0">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      maxLength={MAX_OWNER_PASSWORD_LEN}
+                      value={newPin}
+                      onChange={(e) => {
+                        setNewPin(e.target.value);
+                        setPinError(null);
+                      }}
+                      placeholder="Sandi baru (4–32 karakter)"
+                      className="w-full h-11 pl-3 pr-10 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] font-mono text-sm focus:outline-none focus:border-[#3B82F6]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Sembunyikan sandi' : 'Lihat sandi'}
+                      className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-[#9AA6BF] hover:text-[#F4F6FB] cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
                   <button
                     type="submit"
                     disabled={busy}

@@ -103,7 +103,7 @@ export function ParticipantPanel({
                 placeholder="Contoh: Budi"
                 autoComplete="name"
                 disabled={submitting}
-                className="flex-1 min-w-0 h-13 px-4 rounded-2xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] placeholder:text-[#6E7B96] text-base focus:outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#2563EB]/30 transition-colors disabled:opacity-50"
+                className="w-full sm:flex-1 sm:min-w-0 h-13 shrink-0 px-4 rounded-2xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] placeholder:text-[#6E7B96] text-base focus:outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#2563EB]/30 transition-colors disabled:opacity-50"
               />
               <button
                 type="submit"

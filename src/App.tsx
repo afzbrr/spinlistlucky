@@ -22,7 +22,7 @@ import {
   type Query,
   type QuerySnapshot,
 } from 'firebase/firestore';
-import { ChevronLeft, Crown, Disc3, Lock, Share2, ShieldCheck, Users, Volume2, VolumeX } from 'lucide-react';
+import { ChevronLeft, Crown, Disc3, Lock, RefreshCw, Share2, ShieldCheck, Users, Volume2, VolumeX } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LobbyView, type CreateRoomInput } from './components/LobbyView';
@@ -53,6 +53,7 @@ import {
   type WinnerLogData,
 } from './types';
 import {
+  extractRoomIdFromUrl,
   formatDurationShort,
   formatSequentialRoomCode,
   generateNumericRoomCode,
@@ -68,31 +69,22 @@ type MobileTab = 'list' | 'wheel' | 'admin';
 
 function readRoomIdFromUrl(): string | null {
   if (typeof window === 'undefined') return null;
-  const params = new URLSearchParams(window.location.search);
-  const explicit = params.get('room') || params.get('kode');
-  if (explicit) {
-    return normalizeRoomId(explicit) || null;
-  }
-  const bareKey = Array.from(params.keys())[0];
-  if (bareKey) {
-    return normalizeRoomId(bareKey) || null;
-  }
-  const pathSegment = window.location.pathname.replace(/^\/+|\/+$/g, '');
-  if (pathSegment && !pathSegment.includes('.')) {
-    return normalizeRoomId(pathSegment) || null;
-  }
-  return null;
+  return extractRoomIdFromUrl(window.location.href);
 }
 
 function setRoomIdInUrl(roomId: string | null): void {
   if (typeof window === 'undefined') return;
-  const url = new URL(window.location.href);
-  url.search = '';
-  url.hash = '';
-  const target = roomId
-    ? `${url.origin}/?${roomId.toLowerCase()}`
-    : `${url.origin}/`;
-  window.history.replaceState({}, '', target);
+  try {
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '';
+    const target = roomId
+      ? `${url.origin}/${roomId.toLowerCase()}`
+      : `${url.origin}/`;
+    window.history.replaceState({}, '', target);
+  } catch {
+    // Ignore history API restrictions in embedded/in-app WebViews
+  }
 }
 
 const JOINED_ROOMS_STORAGE_KEY = 'spinlist_joined_rooms_v1';
@@ -168,6 +160,9 @@ function SpinListApp() {
   // Active Room state
   const [room, setRoom] = useState<RoomData | null>(null);
   const [roomNotFound, setRoomNotFound] = useState(false);
+  const [roomLoadError, setRoomLoadError] = useState<string | null>(null);
+  const [roomSlowLoad, setRoomSlowLoad] = useState(false);
+  const [roomRetryKey, setRoomRetryKey] = useState(0);
   const [participants, setParticipants] = useState<ParticipantData[]>([]);
   const [winners, setWinners] = useState<WinnerLogData[]>([]);
   const [loadingList, setLoadingList] = useState(true);
@@ -228,6 +223,7 @@ function SpinListApp() {
 
   const lastHandledNonceRef = useRef<number | null>(null);
   const pendingWinnerRef = useRef<{ id: string; name: string } | null>(null);
+  const autoClosedKeyRef = useRef<string | null>(null);
   const isLocalSpinRef = useRef(false);
   const winnerLoggedForCurrentModalRef = useRef(false);
   const wheelAngleRef = useRef(0);
@@ -266,6 +262,22 @@ function SpinListApp() {
     });
   };
 
+  // Keep activeRoomId synced with browser Back/Forward inside in-app browsers
+  useEffect(() => {
+    const handlePopState = () => {
+      setActiveRoomId(readRoomIdFromUrl());
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // If the link arrived with a room slug + social tracking query params, clean URL cleanly
+  useEffect(() => {
+    if (activeRoomId && typeof window !== 'undefined' && (window.location.search || window.location.hash)) {
+      setRoomIdInUrl(activeRoomId);
+    }
+  }, [activeRoomId]);
+
   // Realtime Lobby rooms listener (only active when on lobby screen)
   useEffect(() => {
     if (activeRoomId) return;
@@ -289,12 +301,24 @@ function SpinListApp() {
       },
       (error) => {
         setLoadingLobby(false);
-        handleFirestoreError(error, OperationType.LIST, 'rooms');
+        console.error('Lobby load error:', error);
       }
     );
 
     return unsubscribe;
   }, [activeRoomId]);
+
+  // Show a gentle retry hint if loading a room takes too long in slow mobile WebViews
+  useEffect(() => {
+    if (!activeRoomId || roomReady || roomLoadError) {
+      setRoomSlowLoad(false);
+      return;
+    }
+    const timerId = window.setTimeout(() => {
+      setRoomSlowLoad(true);
+    }, 8000);
+    return () => window.clearTimeout(timerId);
+  }, [activeRoomId, roomReady, roomLoadError, roomRetryKey]);
 
   // Realtime Active Room document listener
   useEffect(() => {
@@ -302,6 +326,8 @@ function SpinListApp() {
       setRoom(null);
       setRoomReady(false);
       setRoomNotFound(false);
+      setRoomLoadError(null);
+      setRoomSlowLoad(false);
       setParticipants([]);
       setWinners([]);
       lastHandledNonceRef.current = null;
@@ -310,6 +336,8 @@ function SpinListApp() {
 
     setRoomReady(false);
     setRoomNotFound(false);
+    setRoomLoadError(null);
+    setRoomSlowLoad(false);
     setLoadingList(true);
     setJoinError(null);
     setJoinSuccess(null);
@@ -318,12 +346,13 @@ function SpinListApp() {
     lastHandledNonceRef.current = null;
     pendingWinnerRef.current = null;
 
-    const roomPath = `rooms/${activeRoomId}`;
     const roomRef = doc(db, 'rooms', activeRoomId);
 
     const unsubscribe = onSnapshot(
       roomRef,
       (snap) => {
+        setRoomLoadError(null);
+        setRoomSlowLoad(false);
         if (!snap.exists()) {
           setRoom(null);
           setRoomNotFound(true);
@@ -360,18 +389,19 @@ function SpinListApp() {
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, roomPath);
+        console.error('Room load error:', error);
+        setRoomLoadError('Koneksi bermasalah saat membuka room. Pastikan internet aktif atau coba buka di Chrome / Safari.');
+        setLoadingList(false);
       }
     );
 
     return unsubscribe;
-  }, [activeRoomId]);
+  }, [activeRoomId, roomRetryKey]);
 
   // Realtime Participants listener for active room
   useEffect(() => {
-    if (!activeRoomId || roomNotFound) return;
+    if (!activeRoomId || roomNotFound || roomLoadError) return;
 
-    const participantsPath = `rooms/${activeRoomId}/participants`;
     const q = query(
       collection(db, 'rooms', activeRoomId, 'participants'),
       orderBy('joinedAt', 'asc'),
@@ -396,18 +426,17 @@ function SpinListApp() {
       },
       (error) => {
         setLoadingList(false);
-        handleFirestoreError(error, OperationType.LIST, participantsPath);
+        console.error('Participants load error:', error);
       }
     );
 
     return unsubscribe;
-  }, [activeRoomId, roomNotFound]);
+  }, [activeRoomId, roomNotFound, roomLoadError, roomRetryKey]);
 
   // Realtime Winners listener for active room
   useEffect(() => {
-    if (!activeRoomId || roomNotFound) return;
+    if (!activeRoomId || roomNotFound || roomLoadError) return;
 
-    const winnersPath = `rooms/${activeRoomId}/winners`;
     const q = query(
       collection(db, 'rooms', activeRoomId, 'winners'),
       orderBy('wonAt', 'desc'),
@@ -430,12 +459,12 @@ function SpinListApp() {
         setWinners(items);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, winnersPath);
+        console.error('Winners load error:', error);
       }
     );
 
     return unsubscribe;
-  }, [activeRoomId, roomNotFound]);
+  }, [activeRoomId, roomNotFound, roomLoadError, roomRetryKey]);
 
   // Local countdown ticker while timer is running
   useEffect(() => {
@@ -446,6 +475,26 @@ function SpinListApp() {
     }, 250);
     return () => window.clearInterval(id);
   }, [room?.status, room?.endsAtMs]);
+
+  // Persist status='closed' in Firestore once timer hits 0 so all screens & lobby immediately show Ditutup
+  useEffect(() => {
+    if (!activeRoomId || !room || room.status !== 'running') return;
+    const roomEndsMs = room.endsAt ? room.endsAt.toMillis() : room.endsAtMs;
+    if (typeof roomEndsMs !== 'number' || nowMs < roomEndsMs) return;
+
+    const key = `${activeRoomId}:${roomEndsMs}`;
+    if (autoClosedKeyRef.current === key) return;
+    autoClosedKeyRef.current = key;
+
+    void updateDoc(doc(db, 'rooms', activeRoomId), {
+      status: 'closed',
+      endsAt: null,
+      endsAtMs: null,
+      updatedAt: serverTimestamp(),
+    }).catch(() => {
+      // Another client may have closed it already
+    });
+  }, [activeRoomId, room, nowMs]);
 
   // If the admin reset the participant list (empty after load), unlock this device for the new round
   useEffect(() => {
@@ -652,7 +701,8 @@ function SpinListApp() {
         setJoinRoomError(`Room dengan kode "${trimmed}" tidak ditemukan.`);
         return;
       } catch (error) {
-        handleFirestoreError(error, OperationType.LIST, 'rooms');
+        console.error('Join by code error:', error);
+        setJoinRoomError('Gagal mengecek room. Periksa koneksi internet lalu coba lagi.');
         return;
       }
     }
@@ -674,7 +724,8 @@ function SpinListApp() {
       setActiveRoomId(roomId);
       setMobileTab('list');
     } catch (error) {
-      handleFirestoreError(error, OperationType.GET, `rooms/${roomId}`);
+      console.error('Join by link error:', error);
+      setJoinRoomError('Gagal membuka room. Periksa koneksi internet lalu coba lagi.');
     }
   };
 
@@ -1450,6 +1501,34 @@ function SpinListApp() {
               setJoinRoomError(null);
             }}
           />
+        ) : roomLoadError ? (
+          <div className="min-h-[calc(100dvh-56px)] flex items-center justify-center p-6">
+            <div className="w-full max-w-md bg-[#121726] border border-white/10 rounded-3xl p-6 text-center space-y-5">
+              <div className="space-y-2">
+                <h1 className="font-display text-2xl font-bold text-[#F4F6FB]">Gagal memuat room</h1>
+                <p className="text-sm text-[#9AA6BF] leading-relaxed">
+                  {roomLoadError}
+                </p>
+              </div>
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => setRoomRetryKey((k) => k + 1)}
+                  className="w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#3B82F6] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  <span>Coba Lagi</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleBackToLobby}
+                  className="w-full h-11 rounded-2xl bg-[#1A2135] hover:bg-[#222B44] text-[#F4F6FB] font-medium text-sm cursor-pointer"
+                >
+                  Kembali ke Beranda
+                </button>
+              </div>
+            </div>
+          </div>
         ) : roomNotFound ? (
           <div className="min-h-[calc(100dvh-56px)] flex items-center justify-center p-6">
             <div className="w-full max-w-md bg-[#121726] border border-white/10 rounded-3xl p-6 text-center space-y-5">
@@ -1491,12 +1570,29 @@ function SpinListApp() {
             )}
 
             {!roomReady ? (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                <div className="lg:col-span-7 h-[420px] rounded-3xl bg-[#121726] border border-white/10 animate-pulse" />
-                <div className="lg:col-span-5 space-y-4">
-                  <div className="h-28 rounded-2xl bg-[#121726] border border-white/10 animate-pulse" />
-                  <div className="h-64 rounded-2xl bg-[#121726] border border-white/10 animate-pulse" />
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                  <div className="lg:col-span-7 h-[420px] rounded-3xl bg-[#121726] border border-white/10 animate-pulse" />
+                  <div className="lg:col-span-5 space-y-4">
+                    <div className="h-28 rounded-2xl bg-[#121726] border border-white/10 animate-pulse" />
+                    <div className="h-64 rounded-2xl bg-[#121726] border border-white/10 animate-pulse" />
+                  </div>
                 </div>
+                {roomSlowLoad && (
+                  <div className="max-w-md mx-auto bg-[#121726] border border-white/10 rounded-2xl p-4 text-center space-y-3">
+                    <p className="text-xs sm:text-sm text-[#CBD5E1]">
+                      Koneksi agak lambat di browser aplikasi ini. Coba muat ulang atau buka link lewat Chrome / Safari.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setRoomRetryKey((k) => k + 1)}
+                      className="h-10 px-4 rounded-xl bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Coba Lagi</span>
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">

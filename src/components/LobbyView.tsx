@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   ChevronLeft,
@@ -83,6 +83,16 @@ export function LobbyView({
   // Join by code state
   const [codeInput, setCodeInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (mode !== 'list') return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [mode]);
 
   const parsedMinutes = Math.min(180, parseInt(minutesInput || '0', 10) || 0);
   const parsedSeconds = Math.min(59, parseInt(secondsInput || '0', 10) || 0);
@@ -214,9 +224,9 @@ export function LobbyView({
                   <PlusCircle className="w-3.5 h-3.5" />
                 </span>
                 <p className="text-[#CBD5E1]">
-                  <span className="font-bold text-[#F87171]">BUAT SPIN</span> — Untuk pembuat (host) yang ingin bikin room baru, atur nama room, maksimal peserta, jumlah pemenang, dan durasi. Setelah jadi, kamu dapat{' '}
-                  <span className="font-semibold text-[#F4F6FB]">link</span> (contoh: <span className="font-mono text-xs text-[#60A5FA]">?spinlistlucky01</span>) dan{' '}
-                  <span className="font-semibold text-[#F4F6FB]">kode 4 angka</span> untuk dibagikan.
+                  <span className="font-bold text-[#F87171]">BUAT SPIN</span> — Untuk pembuat (host) bikin room baru, atur nama room, maksimal peserta, jumlah pemenang, dan durasi. Setelah jadi, timer langsung berjalan dan kamu dapat{' '}
+                  <span className="font-semibold text-[#F4F6FB]">link langsung</span> sesuai urutan (contoh:{' '}
+                  <span className="font-mono text-xs text-[#60A5FA] break-all">spinlistlucky.vercel.app/spinlistlucky01</span>).
                 </p>
               </div>
 
@@ -225,9 +235,8 @@ export function LobbyView({
                   <ListChecks className="w-3.5 h-3.5" />
                 </span>
                 <p className="text-[#CBD5E1]">
-                  <span className="font-bold text-[#60A5FA]">DAFTAR SPIN</span> — Untuk peserta yang ingin ikut undian dengan memasukkan{' '}
-                  <span className="font-semibold text-[#F4F6FB]">kode 4 angka</span>, menempelkan{' '}
-                  <span className="font-semibold text-[#F4F6FB]">link</span> dari host, atau memilih room yang tersedia.
+                  <span className="font-bold text-[#60A5FA]">DAFTAR SPIN</span> — Untuk melihat dan memilih room yang tersedia. Peserta juga bisa{' '}
+                  <span className="font-semibold text-[#F4F6FB]">langsung klik link dari host</span> untuk masuk ke room tanpa perlu mengetik kode.
                 </p>
               </div>
             </div>
@@ -235,8 +244,8 @@ export function LobbyView({
             <div className="pt-3 border-t border-white/8 space-y-1.5 text-xs text-[#9AA6BF]">
               <p className="font-semibold text-[#F4F6FB]">Cara main singkat:</p>
               <ol className="space-y-1 list-decimal list-inside">
-                <li>Saat room selesai dibuat, timer pendaftaran otomatis langsung berjalan.</li>
-                <li>Peserta ketik nama lalu klik <span className="text-[#F4F6FB] font-medium">Masuk List</span> (1 perangkat = 1 nama).</li>
+                <li>Host buat room lalu bagikan link (timer langsung berjalan).</li>
+                <li>Peserta langsung klik link, ketik nama, lalu klik <span className="text-[#F4F6FB] font-medium">Masuk List</span> (1 perangkat = 1 nama).</li>
                 <li>Setelah waktu habis atau peserta penuh, host putar roda sampai semua pemenang terpilih.</li>
               </ol>
             </div>
@@ -520,9 +529,9 @@ export function LobbyView({
               setCodeInput(e.target.value);
               if (joinError) onClearErrors();
             }}
-            placeholder="Kode 4 angka atau link (cth: 4821)"
-            aria-label="Kode 4 Angka atau Link Room Spin"
-            className="flex-1 min-w-0 h-13 px-4 rounded-2xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] placeholder:text-[#6E7B96] font-mono tracking-wide text-base focus:outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#2563EB]/30"
+            placeholder="Tempel link atau kode 4 angka"
+            aria-label="Link Room atau Kode 4 Angka"
+            className="w-full sm:flex-1 sm:min-w-0 h-13 shrink-0 px-4 rounded-2xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] placeholder:text-[#6E7B96] font-mono text-sm sm:text-base focus:outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#2563EB]/30"
           />
           <button
             type="submit"
@@ -595,12 +604,23 @@ export function LobbyView({
               const count = typeof r.participantCount === 'number' ? r.participantCount : 0;
               const max = typeof r.maxParticipants === 'number' ? r.maxParticipants : 50;
               const targetW = typeof r.totalWinners === 'number' ? r.totalWinners : 1;
+              const drawn = typeof r.drawnCount === 'number' ? r.drawnCount : 0;
+              const isFinished = targetW > 0 && drawn >= targetW;
               const isFull = count >= max;
+              const roomEndsMs = r.endsAt ? r.endsAt.toMillis() : r.endsAtMs;
               const isTimeUp =
                 r.status === 'closed' ||
-                (r.status === 'running' &&
-                  ((r.endsAt ? r.endsAt.toMillis() : r.endsAtMs) ?? Infinity) <= Date.now());
-              const closed = isFull || isTimeUp;
+                (r.status === 'running' && typeof roomEndsMs === 'number' && roomEndsMs <= nowMs);
+              const closed = isFinished || isFull || isTimeUp;
+              const statusLabel = isFinished
+                ? 'Selesai'
+                : isFull
+                  ? 'Penuh'
+                  : isTimeUp
+                    ? 'Ditutup'
+                    : r.status === 'running'
+                      ? 'Berjalan'
+                      : 'Terbuka';
 
               return (
                 <button
@@ -614,7 +634,7 @@ export function LobbyView({
                       {r.title}
                     </p>
                     <p className="text-xs text-[#9AA6BF] flex items-center gap-2 flex-wrap">
-                      <span className="font-mono font-semibold text-[#60A5FA]">Kode {roomCode}</span>
+                      <span className="font-mono font-semibold text-[#60A5FA]">/{roomSlug}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums">
                         {count}/{max} peserta
@@ -623,7 +643,7 @@ export function LobbyView({
                       <span>{targetW} pemenang</span>
                       <span aria-hidden="true">·</span>
                       <span className={closed ? 'text-[#F87171]' : 'text-[#60A5FA]'}>
-                        {isFull ? 'Penuh' : isTimeUp ? 'Ditutup' : r.status === 'running' ? 'Berjalan' : 'Terbuka'}
+                        {statusLabel}
                       </span>
                     </p>
                   </div>

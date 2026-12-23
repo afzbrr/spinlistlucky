@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ArrowRight, Check, Copy, Pencil, Share2, X } from 'lucide-react';
+import { ArrowRight, Check, Copy, Link2, Pencil, Share2, X } from 'lucide-react';
 import {
+  buildDirectRoomUrl,
   buildShareMessage,
   copyTextToClipboard,
   getSavedPublicWebUrl,
@@ -19,7 +20,7 @@ interface ShareRoomModalProps {
 
 export function ShareRoomModal({
   roomTitle,
-  roomCode,
+  roomId,
   maxParticipants,
   justCreated = false,
   onEnterRoom,
@@ -31,9 +32,10 @@ export function ShareRoomModal({
   const [copied, setCopied] = useState(false);
   const [sharedDone, setSharedDone] = useState(false);
 
+  const directRoomUrl = buildDirectRoomUrl(webUrl, roomId);
   const shareText = buildShareMessage({
     roomTitle,
-    roomCode,
+    roomId,
     maxParticipants,
     webUrl,
   });
@@ -59,8 +61,7 @@ export function ShareRoomModal({
   };
 
   const handleShare = async () => {
-    // Always copy to clipboard first so user has it ready even if share dialog is cancelled
-    const copied = await copyTextToClipboard(shareText);
+    const ok = await copyTextToClipboard(shareText);
 
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
@@ -76,7 +77,7 @@ export function ShareRoomModal({
       }
     }
 
-    if (copied) {
+    if (ok) {
       setSharedDone(true);
       window.setTimeout(() => setSharedDone(false), 2500);
     }
@@ -116,18 +117,13 @@ export function ShareRoomModal({
           </p>
         </div>
 
-        {/* 4-digit Room Code */}
-        <div className="bg-[#0B0E17] border border-white/10 rounded-2xl p-4 text-center space-y-0.5">
-          <p className="text-xs text-[#9AA6BF]">Kode Room</p>
-          <p className="font-mono tabular-nums text-4xl font-bold tracking-[0.22em] text-[#F4F6FB] pl-[0.22em]">
-            {roomCode}
-          </p>
-        </div>
-
-        {/* Editable Vercel Web URL */}
+        {/* Direct clickable Room Link */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-[#9AA6BF]">Link web untuk dibagikan</span>
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9AA6BF]">
+              <Link2 className="w-3.5 h-3.5" />
+              <span>Link langsung ke room ini</span>
+            </span>
             {!editingUrl && (
               <button
                 type="button"
@@ -138,7 +134,7 @@ export function ShareRoomModal({
                 className="inline-flex items-center gap-1 text-xs font-semibold text-[#60A5FA] hover:text-[#93C5FD] cursor-pointer"
               >
                 <Pencil className="w-3 h-3" />
-                <span>Ubah link</span>
+                <span>Ubah domain</span>
               </button>
             )}
           </div>
@@ -152,8 +148,8 @@ export function ShareRoomModal({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleSaveUrl();
                 }}
-                placeholder="https://nama-web.vercel.app"
-                aria-label="Link web Vercel"
+                placeholder="https://spinlistlucky.vercel.app"
+                aria-label="Domain web Vercel"
                 className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-[#0B0E17] border border-[#3B82F6] text-xs font-mono text-[#F4F6FB] focus:outline-none"
               />
               <button
@@ -165,33 +161,32 @@ export function ShareRoomModal({
               </button>
             </div>
           ) : (
-            <p className="px-3 py-2.5 rounded-xl bg-[#0B0E17] border border-white/8 text-xs font-mono text-[#60A5FA] truncate">
-              {webUrl}
-            </p>
+            <div className="px-4 py-3.5 rounded-2xl bg-[#0B0E17] border border-[#2563EB]/35">
+              <p className="text-xs sm:text-sm font-mono font-semibold text-[#60A5FA] break-all leading-snug">
+                {directRoomUrl}
+              </p>
+            </div>
           )}
         </div>
 
-        {/* Tutorial & Share Message Preview */}
+        {/* Updated Direct-Link Tutorial Preview */}
         <div className="bg-[#0B0E17] border border-white/10 rounded-2xl p-4 space-y-2.5">
           <p className="text-xs font-semibold text-[#F4F6FB]">Cara masuk untuk peserta:</p>
           <ol className="text-xs text-[#CBD5E1] space-y-1.5 list-decimal list-inside leading-relaxed">
             <li>
-              Buka web <span className="font-mono text-[#60A5FA] break-all">{webUrl}</span>
-            </li>
-            <li>
-              Pilih tombol <span className="font-semibold text-[#F4F6FB]">DAFTAR SPIN</span>
-            </li>
-            <li>
-              Masukkan kode room:{' '}
-              <span className="font-mono font-bold text-[#F87171]">{roomCode}</span>
+              Langsung klik link:{' '}
+              <span className="font-mono text-[#60A5FA] break-all">{directRoomUrl}</span>
             </li>
             <li>
               Ketik nama kamu lalu klik <span className="font-semibold text-[#F4F6FB]">Masuk List</span>
             </li>
           </ol>
+          <p className="text-[11px] text-[#9AA6BF]">
+            Tidak perlu memasukkan kode — 1 perangkat hanya bisa daftar 1 nama.
+          </p>
         </div>
 
-        {/* Copy & Share actions (both include link + code + tutorial) */}
+        {/* Copy & Share actions */}
         <div className="space-y-2.5 pt-1">
           <div className="grid grid-cols-2 gap-2.5">
             <button
