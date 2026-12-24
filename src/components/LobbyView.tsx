@@ -228,43 +228,41 @@ export function LobbyView({
             </button>
           </div>
 
-          {/* Tutorial / Petunjuk Penggunaan */}
+          {/* Tutorial / Cara Membuat Spin List Lucky */}
           <section
-            aria-label="Petunjuk penggunaan"
+            aria-label="Cara membuat Spin List Lucky"
             className="bg-[#121726] border border-white/10 rounded-2xl p-5 space-y-4"
           >
-            <h2 className="text-sm font-bold text-[#F4F6FB]">Petunjuk Penggunaan</h2>
+            <h2 className="text-sm font-bold text-[#F4F6FB] tracking-wide">
+              CARA MEMBUAT SPIN LIST LUCKY
+            </h2>
 
-            <div className="space-y-3 text-sm leading-relaxed">
-              <div className="flex items-start gap-3">
-                <span className="mt-0.5 w-6 h-6 rounded-lg bg-[#DC2626]/20 text-[#F87171] flex items-center justify-center shrink-0">
-                  <PlusCircle className="w-3.5 h-3.5" />
-                </span>
-                <p className="text-[#CBD5E1]">
-                  <span className="font-bold text-[#F87171]">BUAT SPIN</span> — Untuk pembuat (host) bikin room baru, atur nama room, maksimal peserta, jumlah pemenang, dan durasi. Setelah jadi, timer langsung berjalan dan kamu dapat{' '}
-                  <span className="font-semibold text-[#F4F6FB]">link langsung</span> sesuai urutan (contoh:{' '}
-                  <span className="font-mono text-xs text-[#60A5FA] break-all">spinlistlucky.vercel.app/spinlistlucky01</span>).
-                </p>
-              </div>
+            <ol className="space-y-2 text-sm text-[#CBD5E1] leading-relaxed list-decimal list-inside">
+              <li>
+                Klik link{' '}
+                <a
+                  href="https://spinlistlucky.vercel.app"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#60A5FA] hover:text-[#93C5FD] underline underline-offset-2 font-medium break-all"
+                >
+                  https://spinlistlucky.vercel.app
+                </a>
+              </li>
+              <li>Klik buat room</li>
+              <li>Isi semua pertanyaan</li>
+              <li>Scroll ke bawah klik <span className="font-semibold text-[#F4F6FB]">Buat Room Spin</span></li>
+              <li>Salin lalu bagikan</li>
+              <li>Tunggu waktu habis atau jumlah peserta full bisa langsung spin</li>
+            </ol>
 
-              <div className="flex items-start gap-3">
-                <span className="mt-0.5 w-6 h-6 rounded-lg bg-[#2563EB]/20 text-[#60A5FA] flex items-center justify-center shrink-0">
-                  <ListChecks className="w-3.5 h-3.5" />
-                </span>
-                <p className="text-[#CBD5E1]">
-                  <span className="font-bold text-[#60A5FA]">DAFTAR SPIN</span> — Untuk melihat dan memilih room yang tersedia. Peserta juga bisa{' '}
-                  <span className="font-semibold text-[#F4F6FB]">langsung klik link dari host</span> untuk masuk ke room tanpa perlu mengetik kode.
-                </p>
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-white/8 space-y-1.5 text-xs text-[#9AA6BF]">
-              <p className="font-semibold text-[#F4F6FB]">Cara main singkat:</p>
-              <ol className="space-y-1 list-decimal list-inside">
-                <li>Host buat room lalu bagikan link (timer langsung berjalan).</li>
-                <li>Peserta langsung klik link, ketik nama, lalu klik <span className="text-[#F4F6FB] font-medium">Masuk List</span> (1 perangkat = 1 nama).</li>
-                <li>Setelah waktu habis atau peserta penuh, host putar roda sampai semua pemenang terpilih.</li>
-              </ol>
+            <div className="pt-3 border-t border-white/8 flex items-start gap-3 text-sm leading-relaxed">
+              <span className="mt-0.5 w-6 h-6 rounded-lg bg-[#2563EB]/20 text-[#60A5FA] flex items-center justify-center shrink-0">
+                <ListChecks className="w-3.5 h-3.5" />
+              </span>
+              <p className="text-[#CBD5E1]">
+                <span className="font-bold text-[#60A5FA]">DAFTAR SPIN</span> adalah menu untuk melihat semua room spin yang tersedia. Di sini kamu bisa langsung memilih room, menempel link, atau memasukkan kode 4 angka untuk masuk dan mendaftarkan nama (peserta juga bisa langsung klik link dari host tanpa mengetik kode).
+              </p>
             </div>
           </section>
         </div>
