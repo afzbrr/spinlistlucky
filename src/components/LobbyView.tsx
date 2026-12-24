@@ -24,6 +24,7 @@ import {
   type RoomData,
 } from '../types';
 import { formatDurationShort, isFourDigitCode, normalizeRoomId } from '../utils/helpers';
+import { EmojiText } from './AppleEmoji';
 
 export interface CreateRoomInput {
   title: string;
@@ -652,7 +653,7 @@ export function LobbyView({
                     className="flex-1 min-w-0 text-left space-y-1 cursor-pointer disabled:opacity-50"
                   >
                     <p className="text-[15px] font-semibold text-[#F4F6FB] truncate">
-                      {r.title}
+                      <EmojiText text={r.title} size={16} />
                     </p>
                     <p className="text-xs text-[#9AA6BF] flex items-center gap-2 flex-wrap">
                       <span className="font-mono font-semibold text-[#60A5FA]">/{roomSlug}</span>

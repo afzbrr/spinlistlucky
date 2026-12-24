@@ -202,6 +202,76 @@
         }
       },
       "required": ["pinHash", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Realtime chat message inside a Spin List Lucky room with reply reference and bounded Apple emoji reactions.",
+      "type": "object",
+      "properties": {
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9_\\-]+$",
+          "description": "Persistent anonymous device identifier for delete/reaction ownership."
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Display name shown on the chat bubble."
+        },
+        "isHost": {
+          "type": "boolean",
+          "description": "Whether the sender posted while unlocked as the room host/admin."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Chat message body including optional Unicode emojis."
+        },
+        "replyToId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Document ID of the replied message, or null."
+        },
+        "replyToName": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Snapshot sender name of the replied message, or null."
+        },
+        "replyToText": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Truncated snippet of the replied message text, or null."
+        },
+        "reactions": {
+          "type": "object",
+          "description": "Map of reaction key (heart, fire, laugh, thumbsup, clap, party, wow, cry, love, pray, cool, hundred) to list of senderIds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the message was created."
+        },
+        "createdAtMs": {
+          "type": "integer",
+          "description": "Client epoch milliseconds fallback for immediate optimistic timestamp display."
+        }
+      },
+      "required": [
+        "senderId",
+        "senderName",
+        "isHost",
+        "text",
+        "replyToId",
+        "replyToName",
+        "replyToText",
+        "reactions",
+        "createdAt",
+        "createdAtMs"
+      ]
     }
   },
   "firestore": {
@@ -216,6 +286,10 @@
     "/rooms/{roomId}/winners/{winnerId}": {
       "schema": { "$ref": "#/entities/WinnerLog" },
       "description": "Chronological history of drawn winners for the room."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Realtime chat messages with reply quotes and emoji reactions inside the room."
     },
     "/meta/roomCounter": {
       "schema": { "$ref": "#/entities/RoomCounter" },

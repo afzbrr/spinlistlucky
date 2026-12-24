@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  addDoc,
+  arrayRemove,
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
   documentId,
+  FieldPath,
   getDoc,
   getDocs,
   limit,
@@ -22,12 +26,14 @@ import {
   type Query,
   type QuerySnapshot,
 } from 'firebase/firestore';
-import { ChevronLeft, Crown, Disc3, Lock, RefreshCw, Share2, ShieldCheck, Users, Volume2, VolumeX } from 'lucide-react';
+import { ChevronLeft, Crown, Disc3, Lock, MessageCircle, RefreshCw, Share2, ShieldCheck, Users, Volume2, VolumeX } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
+import { EmojiText } from './components/AppleEmoji';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LobbyView, type CreateRoomInput } from './components/LobbyView';
 import { OwnerPanel } from './components/OwnerPanel';
 import { ParticipantPanel } from './components/ParticipantPanel';
+import { RoomChat } from './components/RoomChat';
 import { ShareRoomModal } from './components/ShareRoomModal';
 import { SpinWheel } from './components/SpinWheel';
 import { TimerBanner } from './components/TimerBanner';
@@ -36,6 +42,9 @@ import { db, handleFirestoreError, OperationType } from './firebase';
 import {
   DEFAULT_MAX_PARTICIPANTS,
   DEFAULT_TOTAL_WINNERS,
+  MAX_CHAT_MESSAGE_LENGTH,
+  MAX_CHAT_MESSAGES_LIMIT,
+  MAX_CHAT_REPLY_PREVIEW_LENGTH,
   MAX_DURATION_MINUTES,
   MAX_DURATION_SECONDS,
   MAX_MAX_PARTICIPANTS,
@@ -48,6 +57,8 @@ import {
   MIN_DURATION_SECONDS,
   MIN_MAX_PARTICIPANTS,
   MIN_TOTAL_WINNERS,
+  type ChatMessageData,
+  type ChatReactionKey,
   type ParticipantData,
   type RoomData,
   type WinnerLogData,
@@ -65,7 +76,28 @@ import {
   sanitizeDisplayName,
 } from './utils/helpers';
 
-type MobileTab = 'list' | 'wheel' | 'admin';
+type MobileTab = 'list' | 'wheel' | 'chat' | 'admin';
+
+const DEVICE_ID_STORAGE_KEY = 'spinlist_device_id_v1';
+
+function getOrCreateDeviceId(): string {
+  const fallback = () => {
+    const rnd = Math.random().toString(36).slice(2, 10);
+    return `dev_${Date.now().toString(36)}_${rnd}`.replace(/[^a-z0-9_-]/g, '').slice(0, 64);
+  };
+  if (typeof window === 'undefined') return fallback();
+  try {
+    const existing = localStorage.getItem(DEVICE_ID_STORAGE_KEY);
+    if (existing && /^[a-z0-9_-]{4,64}$/.test(existing)) {
+      return existing;
+    }
+    const created = fallback();
+    localStorage.setItem(DEVICE_ID_STORAGE_KEY, created);
+    return created;
+  } catch {
+    return fallback();
+  }
+}
 
 function readRoomIdFromUrl(): string | null {
   if (typeof window === 'undefined') return null;
@@ -166,10 +198,24 @@ function SpinListApp() {
   const [roomRetryKey, setRoomRetryKey] = useState(0);
   const [participants, setParticipants] = useState<ParticipantData[]>([]);
   const [winners, setWinners] = useState<WinnerLogData[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessageData[]>([]);
+  const [loadingChat, setLoadingChat] = useState(true);
+  const [sendingChat, setSendingChat] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [loadingList, setLoadingList] = useState(true);
   const [roomReady, setRoomReady] = useState(false);
 
+  const [myDeviceId] = useState<string>(() => getOrCreateDeviceId());
+  const mobileTabRef = useRef<MobileTab>('list');
+  const lastSeenChatIdRef = useRef<string | null>(null);
+  const chatLoadedOnceRef = useRef(false);
+  const chatSendingRef = useRef(false);
+  const chatMessagesRef = useRef<ChatMessageData[]>([]);
+  chatMessagesRef.current = chatMessages;
+
   const [mobileTab, setMobileTab] = useState<MobileTab>('list');
+  mobileTabRef.current = mobileTab;
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [ownerModalOpen, setOwnerModalOpen] = useState(false);
   const [ownerPinHash, setOwnerPinHash] = useState<string | null>(null);
@@ -388,6 +434,11 @@ function SpinListApp() {
       setRoomSlowLoad(false);
       setParticipants([]);
       setWinners([]);
+      setChatMessages([]);
+      setUnreadChatCount(0);
+      setChatError(null);
+      chatLoadedOnceRef.current = false;
+      lastSeenChatIdRef.current = null;
       lastHandledNonceRef.current = null;
       spinningRef.current = false;
       joiningRef.current = false;
@@ -527,6 +578,67 @@ function SpinListApp() {
 
     return unsubscribe;
   }, [activeRoomId, roomNotFound, roomLoadError, roomRetryKey]);
+
+  // Realtime Room Chat listener for active room (bounded to latest 60 messages)
+  useEffect(() => {
+    if (!activeRoomId || roomNotFound || roomLoadError) return;
+    setLoadingChat(true);
+    chatLoadedOnceRef.current = false;
+    lastSeenChatIdRef.current = null;
+
+    const q = query(
+      collection(db, 'rooms', activeRoomId, 'messages'),
+      orderBy('createdAt', 'desc'),
+      limit(MAX_CHAT_MESSAGES_LIMIT)
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const items: ChatMessageData[] = snapshot.docs
+          .map((docSnap) => {
+            const data = docSnap.data() as Omit<ChatMessageData, 'id'>;
+            return {
+              id: docSnap.id,
+              senderId: typeof data.senderId === 'string' ? data.senderId : '',
+              senderName: typeof data.senderName === 'string' ? data.senderName : 'Peserta',
+              isHost: Boolean(data.isHost),
+              text: typeof data.text === 'string' ? data.text : '',
+              replyToId: typeof data.replyToId === 'string' ? data.replyToId : null,
+              replyToName: typeof data.replyToName === 'string' ? data.replyToName : null,
+              replyToText: typeof data.replyToText === 'string' ? data.replyToText : null,
+              reactions: data.reactions && typeof data.reactions === 'object' ? data.reactions : {},
+              createdAt: data.createdAt ?? null,
+              createdAtMs: typeof data.createdAtMs === 'number' ? data.createdAtMs : Date.now(),
+            };
+          })
+          .reverse();
+
+        const newest = items.length > 0 ? items[items.length - 1] : null;
+        if (chatLoadedOnceRef.current && newest && newest.id !== lastSeenChatIdRef.current) {
+          if (newest.senderId !== myDeviceId && mobileTabRef.current !== 'chat') {
+            setUnreadChatCount((c) => Math.min(99, c + 1));
+          }
+        }
+        lastSeenChatIdRef.current = newest ? newest.id : null;
+        chatLoadedOnceRef.current = true;
+        setChatMessages(items);
+        setLoadingChat(false);
+      },
+      (error) => {
+        setLoadingChat(false);
+        console.error('Chat load error:', error);
+      }
+    );
+
+    return unsubscribe;
+  }, [activeRoomId, roomNotFound, roomLoadError, roomRetryKey, myDeviceId]);
+
+  useEffect(() => {
+    if (mobileTab === 'chat' && unreadChatCount > 0) {
+      setUnreadChatCount(0);
+    }
+  }, [mobileTab, unreadChatCount]);
 
   // Sync lightweight clock offset from same-origin server Date header (ignoring stale CDN-cached responses)
   useEffect(() => {
@@ -1223,6 +1335,122 @@ function SpinListApp() {
     }
   }, [activeRoomId, showToast]);
 
+  // Room Chat actions (send, react, delete)
+  const handleSendChatMessage = useCallback(
+    async (input: {
+      senderName: string;
+      text: string;
+      replyTo: { id: string; senderName: string; text: string } | null;
+    }): Promise<boolean> => {
+      if (!activeRoomId || chatSendingRef.current) return false;
+      const cleanName = sanitizeDisplayName(input.senderName);
+      const cleanText = input.text.trim().slice(0, MAX_CHAT_MESSAGE_LENGTH);
+      if (!cleanName || !cleanText) {
+        setChatError('Nama dan pesan tidak boleh kosong.');
+        return false;
+      }
+
+      const replyId =
+        input.replyTo && /^[a-zA-Z0-9_-]{1,128}$/.test(input.replyTo.id)
+          ? input.replyTo.id
+          : null;
+      const replyName = replyId
+        ? sanitizeDisplayName(input.replyTo!.senderName).slice(0, 40) || 'Peserta'
+        : null;
+      const replyText = replyId
+        ? input.replyTo!.text.trim().slice(0, MAX_CHAT_REPLY_PREVIEW_LENGTH) || null
+        : null;
+
+      chatSendingRef.current = true;
+      setSendingChat(true);
+      setChatError(null);
+      try {
+        await addDoc(collection(db, 'rooms', activeRoomId, 'messages'), {
+          senderId: myDeviceId,
+          senderName: cleanName,
+          isHost: isAdminUnlocked,
+          text: cleanText,
+          replyToId: replyId,
+          replyToName: replyId ? replyName : null,
+          replyToText: replyId ? replyText : null,
+          reactions: {},
+          createdAt: serverTimestamp(),
+          createdAtMs: getNowMs(),
+        });
+        return true;
+      } catch (error) {
+        console.error('Send chat error:', error);
+        setChatError('Gagal mengirim pesan. Periksa koneksi lalu coba lagi.');
+        return false;
+      } finally {
+        chatSendingRef.current = false;
+        setSendingChat(false);
+      }
+    },
+    [activeRoomId, myDeviceId, isAdminUnlocked, getNowMs]
+  );
+
+  const handleToggleChatReaction = useCallback(
+    async (messageId: string, reactionKey: ChatReactionKey) => {
+      if (!activeRoomId || !messageId) return;
+      const target = chatMessagesRef.current.find((m) => m.id === messageId);
+      const existingList = target?.reactions?.[reactionKey];
+      const alreadyReacted = Array.isArray(existingList) && existingList.includes(myDeviceId);
+
+      try {
+        const msgRef = doc(db, 'rooms', activeRoomId, 'messages', messageId);
+        await updateDoc(
+          msgRef,
+          new FieldPath('reactions', reactionKey),
+          alreadyReacted ? arrayRemove(myDeviceId) : arrayUnion(myDeviceId)
+        );
+      } catch (error) {
+        console.error('Toggle reaction error:', error);
+        showToast('Gagal menyimpan reaksi.');
+      }
+    },
+    [activeRoomId, myDeviceId, showToast]
+  );
+
+  const handleDeleteChatMessage = useCallback(
+    async (messageId: string) => {
+      if (!activeRoomId || !messageId) return;
+      const target = chatMessagesRef.current.find((m) => m.id === messageId);
+      if (!target) return;
+      if (target.senderId !== myDeviceId && !isAdminUnlocked && !isOwnerUnlocked) {
+        showToast('Kamu hanya bisa menghapus pesan sendiri.');
+        return;
+      }
+      try {
+        await deleteDoc(doc(db, 'rooms', activeRoomId, 'messages', messageId));
+        showToast('Pesan dihapus.');
+      } catch (error) {
+        console.error('Delete chat error:', error);
+        showToast('Gagal menghapus pesan.');
+      }
+    },
+    [activeRoomId, myDeviceId, isAdminUnlocked, isOwnerUnlocked, showToast]
+  );
+
+  const handleClearChatError = useCallback(() => {
+    setChatError(null);
+  }, []);
+
+  const deleteRoomMessagesInBatches = async (roomId: string) => {
+    while (true) {
+      const mSnap = await getDocs(
+        query(collection(db, 'rooms', roomId, 'messages'), limit(100))
+      );
+      if (mSnap.empty) break;
+      const batch = writeBatch(db);
+      for (const mDoc of mSnap.docs) {
+        batch.delete(mDoc.ref);
+      }
+      await batch.commit();
+      if (mSnap.docs.length < 100) break;
+    }
+  };
+
   // Timer controls (host / admin only)
   const handleStartTimer = async (totalSeconds: number) => {
     if (!activeRoomId || !isAdminUnlocked) return;
@@ -1563,6 +1791,7 @@ function SpinListApp() {
             }
             await batch.commit();
           }
+          await deleteRoomMessagesInBatches(roomDoc.id);
           await deleteDoc(roomDoc.ref);
         }
 
@@ -1603,6 +1832,7 @@ function SpinListApp() {
         }
         await batch.commit();
       }
+      await deleteRoomMessagesInBatches(roomId);
       await deleteDoc(doc(db, 'rooms', roomId));
 
       setJoinedRooms((prev) => {
@@ -1712,6 +1942,27 @@ function SpinListApp() {
             {activeRoomId && room && !roomNotFound && (
               <button
                 type="button"
+                onClick={() => {
+                  const el = document.getElementById('room-chat-section');
+                  if (el) {
+                    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }
+                }}
+                className="hidden lg:inline-flex h-9 px-3 rounded-xl bg-[#121726] hover:bg-[#1A2135] border border-white/15 text-sm font-semibold text-[#F4F6FB] items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <MessageCircle className="w-4 h-4 text-[#60A5FA]" />
+                <span>Chat</span>
+                {chatMessages.length > 0 && (
+                  <span className="font-mono tabular-nums text-[11px] text-[#9AA6BF]">
+                    {chatMessages.length}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {activeRoomId && room && !roomNotFound && (
+              <button
+                type="button"
                 onClick={() => setAdminModalOpen(true)}
                 className="hidden lg:inline-flex h-9 px-3.5 rounded-xl bg-[#121726] hover:bg-[#1A2135] border border-[#2563EB]/40 text-sm font-semibold text-[#F4F6FB] items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
@@ -1798,7 +2049,7 @@ function SpinListApp() {
             {roomReady && room && (
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <h1 className="font-display text-xl sm:text-2xl font-bold text-[#F4F6FB] tracking-tight break-words">
-                  {room.title}
+                  <EmojiText text={room.title} size={22} />
                 </h1>
                 <p className="text-xs sm:text-sm text-[#9AA6BF] whitespace-nowrap">
                   Kode <span className="font-mono font-semibold text-[#60A5FA]">{effectiveRoomCode}</span>
@@ -1963,10 +2214,12 @@ function SpinListApp() {
                     <div className="w-full bg-[#121726] border border-white/10 rounded-2xl px-5 py-4 space-y-2">
                       <p className="text-xs font-medium text-[#60A5FA]">Pemenang sebelumnya</p>
                       <p className="text-sm text-[#F4F6FB] leading-relaxed">
-                        {winners
-                          .slice(0, 8)
-                          .map((w) => `#${w.round} ${w.name}`)
-                          .join(' · ')}
+                        {winners.slice(0, 8).map((w, idx) => (
+                          <span key={w.id}>
+                            {idx > 0 && ' · '}
+                            #{w.round} <EmojiText text={w.name} size={15} />
+                          </span>
+                        ))}
                       </p>
                     </div>
                   )}
@@ -2012,6 +2265,29 @@ function SpinListApp() {
                   />
                 </section>
 
+                {/* MOBILE CHAT TAB */}
+                <section
+                  className={`lg:hidden ${mobileTab === 'chat' ? 'block' : 'hidden'}`}
+                  aria-label="Chat room"
+                >
+                  <RoomChat
+                    messages={chatMessages}
+                    loading={loadingChat}
+                    myDeviceId={myDeviceId}
+                    defaultSenderName={myJoinedEntry?.name || ''}
+                    isAdminUnlocked={isAdminUnlocked}
+                    isOwnerUnlocked={isOwnerUnlocked}
+                    sending={sendingChat}
+                    errorMsg={chatError}
+                    onSendMessage={handleSendChatMessage}
+                    onToggleReaction={handleToggleChatReaction}
+                    onDeleteMessage={handleDeleteChatMessage}
+                    onClearError={handleClearChatError}
+                    compactHeader
+                    className="h-[calc(100dvh-13.5rem)] min-h-[420px]"
+                  />
+                </section>
+
                 {/* MOBILE ADMIN TAB */}
                 <section
                   className={`lg:hidden ${mobileTab === 'admin' ? 'block' : 'hidden'}`}
@@ -2031,7 +2307,7 @@ function SpinListApp() {
                       drawnCount={effectiveDrawnCount}
                       winners={winners}
                       busy={adminBusy}
-                      onUnlock={() => setRoomUnlocked(activeRoomId, true)}
+                      onUnlock={() => setRoomUnlocked(activeRoomId, true, room.roomCode)}
                       onLock={() => setRoomUnlocked(activeRoomId, false)}
                       onStartTimer={handleStartTimer}
                       onStopTimer={handleStopTimer}
@@ -2043,6 +2319,29 @@ function SpinListApp() {
                       onChangePin={handleChangePin}
                     />
                   )}
+                </section>
+
+                {/* DESKTOP ROOM CHAT SECTION */}
+                <section
+                  id="room-chat-section"
+                  aria-label="Chat room"
+                  className="hidden lg:block lg:col-span-12 scroll-mt-20"
+                >
+                  <RoomChat
+                    messages={chatMessages}
+                    loading={loadingChat}
+                    myDeviceId={myDeviceId}
+                    defaultSenderName={myJoinedEntry?.name || ''}
+                    isAdminUnlocked={isAdminUnlocked}
+                    isOwnerUnlocked={isOwnerUnlocked}
+                    sending={sendingChat}
+                    errorMsg={chatError}
+                    onSendMessage={handleSendChatMessage}
+                    onToggleReaction={handleToggleChatReaction}
+                    onDeleteMessage={handleDeleteChatMessage}
+                    onClearError={handleClearChatError}
+                    className="h-[460px]"
+                  />
                 </section>
               </div>
             )}
@@ -2056,7 +2355,7 @@ function SpinListApp() {
           aria-label="Navigasi utama"
           className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#0B0E17]/95 backdrop-blur-md border-t border-white/10 pb-safe"
         >
-          <div className="grid grid-cols-3 h-14 max-w-md mx-auto">
+          <div className="grid grid-cols-4 h-14 max-w-md mx-auto">
             <button
               type="button"
               onClick={() => setMobileTab('list')}
@@ -2066,7 +2365,7 @@ function SpinListApp() {
             >
               <Users className="w-5 h-5" />
               <span className="text-[11px] font-semibold whitespace-nowrap">
-                Daftar ({participants.length}/{effectiveMaxParticipants})
+                Daftar ({participants.length})
               </span>
             </button>
 
@@ -2079,6 +2378,27 @@ function SpinListApp() {
             >
               <Disc3 className={`w-5 h-5 ${isSpinning ? 'animate-spin' : ''}`} />
               <span className="text-[11px] font-semibold whitespace-nowrap">Roda Spin</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileTab('chat');
+                setUnreadChatCount(0);
+              }}
+              className={`relative flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                mobileTab === 'chat' ? 'text-[#60A5FA]' : 'text-[#9AA6BF]'
+              }`}
+            >
+              <span className="relative">
+                <MessageCircle className="w-5 h-5" />
+                {unreadChatCount > 0 && mobileTab !== 'chat' && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-bold flex items-center justify-center leading-none font-mono">
+                    {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                  </span>
+                )}
+              </span>
+              <span className="text-[11px] font-semibold whitespace-nowrap">Chat</span>
             </button>
 
             <button
@@ -2202,7 +2522,7 @@ function SpinListApp() {
           role="status"
           className="fixed bottom-18 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#1A2135] border border-[#3B82F6]/40 text-sm font-medium text-[#F4F6FB] shadow-[0_12px_32px_rgba(0,0,0,0.55)] whitespace-nowrap"
         >
-          {toast}
+          <EmojiText text={toast} size={16} />
         </div>
       )}
     </div>

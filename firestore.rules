@@ -35,6 +35,80 @@ service cloud.firestore {
         && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidReactionList(list) {
+      return list is list
+        && list.size() <= 300
+        && (list.size() == 0 || list[0] is string);
+    }
+
+    function isValidReactionsMap(reactions) {
+      return reactions is map
+        && reactions.size() <= 12
+        && reactions.keys().hasOnly([
+          'heart',
+          'fire',
+          'laugh',
+          'thumbsup',
+          'clap',
+          'party',
+          'wow',
+          'cry',
+          'love',
+          'pray',
+          'cool',
+          'hundred'
+        ])
+        && (!('heart' in reactions) || isValidReactionList(reactions.heart))
+        && (!('fire' in reactions) || isValidReactionList(reactions.fire))
+        && (!('laugh' in reactions) || isValidReactionList(reactions.laugh))
+        && (!('thumbsup' in reactions) || isValidReactionList(reactions.thumbsup))
+        && (!('clap' in reactions) || isValidReactionList(reactions.clap))
+        && (!('party' in reactions) || isValidReactionList(reactions.party))
+        && (!('wow' in reactions) || isValidReactionList(reactions.wow))
+        && (!('cry' in reactions) || isValidReactionList(reactions.cry))
+        && (!('love' in reactions) || isValidReactionList(reactions.love))
+        && (!('pray' in reactions) || isValidReactionList(reactions.pray))
+        && (!('cool' in reactions) || isValidReactionList(reactions.cool))
+        && (!('hundred' in reactions) || isValidReactionList(reactions.hundred));
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll([
+          'senderId',
+          'senderName',
+          'isHost',
+          'text',
+          'replyToId',
+          'replyToName',
+          'replyToText',
+          'reactions',
+          'createdAt',
+          'createdAtMs'
+        ])
+        && data.keys().hasOnly([
+          'senderId',
+          'senderName',
+          'isHost',
+          'text',
+          'replyToId',
+          'replyToName',
+          'replyToText',
+          'reactions',
+          'createdAt',
+          'createdAtMs'
+        ])
+        && isValidParticipantId(data.senderId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40
+        && data.isHost is bool
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 500
+        && (data.replyToId == null || isValidDocId(data.replyToId))
+        && (data.replyToName == null || (data.replyToName is string && data.replyToName.size() >= 1 && data.replyToName.size() <= 40))
+        && (data.replyToText == null || (data.replyToText is string && data.replyToText.size() >= 1 && data.replyToText.size() <= 120))
+        && isValidReactionsMap(data.reactions)
+        && data.createdAt is timestamp
+        && data.createdAtMs is int && data.createdAtMs > 0;
+    }
+
     function isValidRoom(data) {
       return data.keys().hasAll([
           'title',
@@ -245,6 +319,26 @@ service cloud.firestore {
         allow update: if false;
 
         allow delete: if isValidRoomId(roomId) && isValidDocId(winnerId);
+      }
+
+      // Realtime room chat subcollection (public non-PII messages, reply references, and bounded reactions)
+      match /messages/{messageId} {
+        allow get: if isValidRoomId(roomId) && isValidDocId(messageId);
+        allow list: if isValidRoomId(roomId) && request.query.limit <= 100;
+
+        allow create: if isValidRoomId(roomId)
+          && isValidDocId(messageId)
+          && isValidChatMessage(incoming())
+          && incoming().createdAt == request.time
+          && incoming().reactions.size() == 0
+          && exists(/databases/$(database)/documents/rooms/$(roomId));
+
+        allow update: if isValidRoomId(roomId)
+          && isValidDocId(messageId)
+          && isValidChatMessage(incoming())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['reactions']);
+
+        allow delete: if isValidRoomId(roomId) && isValidDocId(messageId);
       }
     }
 

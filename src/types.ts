@@ -62,3 +62,54 @@ export interface WinnerLogData {
   round: number;
   wonAt: Timestamp | null;
 }
+
+export const MAX_CHAT_MESSAGE_LENGTH = 500;
+export const MAX_CHAT_REPLY_PREVIEW_LENGTH = 120;
+export const MAX_CHAT_MESSAGES_LIMIT = 60;
+
+export const CHAT_REACTION_KEYS = [
+  'heart',
+  'fire',
+  'laugh',
+  'thumbsup',
+  'clap',
+  'party',
+  'wow',
+  'cry',
+  'love',
+  'pray',
+  'cool',
+  'hundred',
+] as const;
+
+export type ChatReactionKey = (typeof CHAT_REACTION_KEYS)[number];
+
+export const CHAT_REACTION_EMOJI: Record<ChatReactionKey, string> = {
+  heart: '❤️',
+  fire: '🔥',
+  laugh: '😂',
+  thumbsup: '👍',
+  clap: '👏',
+  party: '🎉',
+  wow: '😮',
+  cry: '😭',
+  love: '😍',
+  pray: '🙏',
+  cool: '😎',
+  hundred: '💯',
+};
+
+export interface ChatMessageData {
+  id: string;
+  senderId: string;
+  senderName: string;
+  isHost: boolean;
+  text: string;
+  replyToId: string | null;
+  replyToName: string | null;
+  replyToText: string | null;
+  reactions: Partial<Record<ChatReactionKey, string[]>>;
+  createdAt: Timestamp | null;
+  createdAtMs: number;
+}
+

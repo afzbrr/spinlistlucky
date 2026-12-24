@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { RotateCw, Trash2, Trophy, X } from 'lucide-react';
 import { playWinSound } from '../utils/helpers';
+import { EmojiText } from './AppleEmoji';
 
 interface WinnerModalProps {
   winnerName: string;
@@ -161,7 +162,7 @@ export function WinnerModal({
           className="text-3xl sm:text-4xl font-bold tracking-tight text-[#F4F6FB] break-words leading-tight"
           style={{ textWrap: 'balance' }}
         >
-          {winnerName}
+          <EmojiText text={winnerName} size={32} />
         </h2>
 
         <p

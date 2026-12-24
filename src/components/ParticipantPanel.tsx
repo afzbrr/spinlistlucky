@@ -2,6 +2,7 @@ import { memo, useMemo, useState, type FormEvent } from 'react';
 import { CheckCircle2, Lock, Search, Trash2, UserPlus, Users } from 'lucide-react';
 import { MAX_NAME_LENGTH, type ParticipantData } from '../types';
 import { formatTimeHHMMSS } from '../utils/helpers';
+import { EmojiText } from './AppleEmoji';
 
 interface ParticipantPanelProps {
   participants: ParticipantData[];
@@ -49,7 +50,9 @@ const ParticipantRow = memo(function ParticipantRow({
         <span className={`font-mono tabular-nums font-semibold mr-1.5 ${numColor}`}>
           {order}.
         </span>
-        <span className="font-medium">{participant.name}</span>
+        <span className="font-medium">
+          <EmojiText text={participant.name} size={17} />
+        </span>
         <span className="text-[#6E7B96] mx-2" aria-hidden="true">
           -
         </span>
@@ -133,7 +136,11 @@ export const ParticipantPanel = memo(function ParticipantPanel({
               Kamu sudah terdaftar
             </p>
             <p className="text-sm text-[#9AA6BF]">
-              Terdaftar sebagai <span className="font-semibold text-[#F4F6FB]">{myJoinedEntry.name}</span>. 1 orang hanya bisa memasukkan 1 nama.
+              Terdaftar sebagai{' '}
+              <span className="font-semibold text-[#F4F6FB]">
+                <EmojiText text={myJoinedEntry.name} size={16} />
+              </span>
+              . 1 orang hanya bisa memasukkan 1 nama.
             </p>
           </div>
         ) : isClosed || isFull ? (
