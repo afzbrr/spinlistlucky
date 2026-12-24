@@ -191,7 +191,7 @@ export function LobbyView({
             >
               SPIN LIST <span className="text-[#EF4444]">LUCKY</span>
             </h1>
-            <p className="text-xs font-medium text-[#60A5FA] tracking-wide">
+            <p className="text-xs font-medium text-[#F4F6FB] tracking-wide">
               web dibuat oleh faiz +3721 @istamina
             </p>
             <p className="text-sm text-[#9AA6BF] max-w-md mx-auto leading-relaxed pt-1">

@@ -2044,10 +2044,13 @@ function SpinListApp() {
             </div>
           </div>
         ) : (
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-6 pb-24 lg:pb-10 space-y-4">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-2.5 sm:pt-4 pb-24 lg:pb-10 space-y-3.5 sm:space-y-4">
             {/* Active Room Title & Code Strip */}
             {roomReady && room && (
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <div className="space-y-1">
+                <p className="text-[11px] sm:text-xs font-medium text-[#F4F6FB] text-right leading-tight whitespace-nowrap">
+                  web dibuat oleh faiz +3721 @istamina
+                </p>
                 <h1 className="font-display text-xl sm:text-2xl font-bold text-[#F4F6FB] tracking-tight break-words">
                   <EmojiText text={room.title} size={22} />
                 </h1>
