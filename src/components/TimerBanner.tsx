@@ -12,6 +12,7 @@ interface TimerBannerProps {
   participantCount: number;
   maxParticipants: number;
   busy: boolean;
+  isAdminUnlocked?: boolean;
   onStartTimer: (totalSeconds: number) => Promise<void>;
   onStopTimer: () => Promise<void>;
   onResetTimer: (totalSeconds: number) => Promise<void>;
@@ -39,6 +40,7 @@ export function TimerBanner({
   participantCount,
   maxParticipants,
   busy,
+  isAdminUnlocked = false,
   onStartTimer,
   onStopTimer,
   onResetTimer,
@@ -52,19 +54,26 @@ export function TimerBanner({
     setSecondsInput(String(durationSeconds % 60));
   }, [durationSeconds]);
 
+  useEffect(() => {
+    if (!isAdminUnlocked && showPicker) {
+      setShowPicker(false);
+    }
+  }, [isAdminUnlocked, showPicker]);
+
   const totalMs = Math.max(1, durationSeconds * 1000);
+  const clampedRemainingMs = Math.max(0, Math.min(totalMs, remainingMs));
   const progress =
     status === 'running' && !isClosed
-      ? Math.max(0, Math.min(1, remainingMs / totalMs))
+      ? clampedRemainingMs / totalMs
       : isClosed
         ? 0
         : 1;
 
-  const isUrgent = status === 'running' && !isClosed && remainingMs <= 30_000;
+  const isUrgent = status === 'running' && !isClosed && clampedRemainingMs <= 30_000;
 
-  let displayTime = formatCountdown(durationSeconds * 1000);
+  let displayTime = formatCountdown(totalMs);
   if (status === 'running') {
-    displayTime = isClosed ? '00:00' : formatCountdown(remainingMs);
+    displayTime = isClosed ? '00:00' : formatCountdown(clampedRemainingMs);
   } else if (status === 'closed') {
     displayTime = '00:00';
   }
@@ -135,24 +144,26 @@ export function TimerBanner({
         />
       </div>
 
-      <button
-        type="button"
-        onClick={() => setShowPicker((prev) => !prev)}
-        className="w-full h-11 px-3.5 rounded-xl bg-[#1A2135] hover:bg-[#222B44] text-[#F4F6FB] text-sm font-semibold flex items-center justify-between transition-colors cursor-pointer"
-        aria-expanded={showPicker}
-      >
-        <span className="flex items-center gap-2">
-          <SlidersHorizontal className="w-4 h-4 text-[#60A5FA]" />
-          <span>Atur Waktu Timer</span>
-        </span>
-        {showPicker ? (
-          <ChevronUp className="w-4 h-4 text-[#9AA6BF]" />
-        ) : (
-          <ChevronDown className="w-4 h-4 text-[#9AA6BF]" />
-        )}
-      </button>
+      {isAdminUnlocked && (
+        <button
+          type="button"
+          onClick={() => setShowPicker((prev) => !prev)}
+          className="w-full h-11 px-3.5 rounded-xl bg-[#1A2135] hover:bg-[#222B44] text-[#F4F6FB] text-sm font-semibold flex items-center justify-between transition-colors cursor-pointer"
+          aria-expanded={showPicker}
+        >
+          <span className="flex items-center gap-2">
+            <SlidersHorizontal className="w-4 h-4 text-[#60A5FA]" />
+            <span>Atur Waktu Timer</span>
+          </span>
+          {showPicker ? (
+            <ChevronUp className="w-4 h-4 text-[#9AA6BF]" />
+          ) : (
+            <ChevronDown className="w-4 h-4 text-[#9AA6BF]" />
+          )}
+        </button>
+      )}
 
-      {showPicker && (
+      {isAdminUnlocked && showPicker && (
         <div className="pt-3 border-t border-white/8 space-y-3.5">
           <div className="grid grid-cols-6 gap-1.5">
             {PRESET_OPTIONS.map((preset) => {

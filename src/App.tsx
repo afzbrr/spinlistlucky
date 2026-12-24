@@ -175,8 +175,29 @@ function SpinListApp() {
   const [loadingOwnerConfig, setLoadingOwnerConfig] = useState(false);
   const [nextRoomNumber, setNextRoomNumber] = useState(1);
   const [ownerBusy, setOwnerBusy] = useState(false);
+  const [deletingRoomId, setDeletingRoomId] = useState<string | null>(null);
+  const [isOwnerUnlocked, setIsOwnerUnlocked] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('spinlist_owner_unlocked_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [unlockedRooms, setUnlockedRooms] = useState<Record<string, boolean>>(() => readAdminRooms());
   const isAdminUnlocked = activeRoomId ? Boolean(unlockedRooms[activeRoomId]) : false;
+
+  const setOwnerUnlockedState = useCallback((unlocked: boolean) => {
+    setIsOwnerUnlocked(unlocked);
+    try {
+      if (unlocked) {
+        sessionStorage.setItem('spinlist_owner_unlocked_v1', '1');
+      } else {
+        sessionStorage.removeItem('spinlist_owner_unlocked_v1');
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const setRoomUnlocked = useCallback((roomId: string, unlocked: boolean) => {
     setUnlockedRooms((prev) => {
@@ -211,7 +232,9 @@ function SpinListApp() {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
-  // Local clock for countdown display
+  // Server-adjusted clock for accurate countdown across devices
+  const serverClockOffsetRef = useRef<number>(0);
+  const getNowMs = useCallback(() => Date.now() + serverClockOffsetRef.current, []);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   // Wheel animation states
@@ -226,9 +249,17 @@ function SpinListApp() {
   const autoClosedKeyRef = useRef<string | null>(null);
   const isLocalSpinRef = useRef(false);
   const winnerLoggedForCurrentModalRef = useRef(false);
+  const joiningRef = useRef(false);
+  const spinningRef = useRef(false);
   const wheelAngleRef = useRef(0);
   const participantsRef = useRef<ParticipantData[]>([]);
   participantsRef.current = participants;
+  const roomRefLatest = useRef<RoomData | null>(null);
+  roomRefLatest.current = room;
+  const isClosedRef = useRef(false);
+  const isFullRef = useRef(false);
+  const myJoinedEntryRef = useRef<JoinedEntry | null>(null);
+  const effectiveMaxParticipantsRef = useRef(DEFAULT_MAX_PARTICIPANTS);
 
   const myJoinedEntry = activeRoomId ? (joinedRooms[activeRoomId] ?? null) : null;
 
@@ -331,6 +362,8 @@ function SpinListApp() {
       setParticipants([]);
       setWinners([]);
       lastHandledNonceRef.current = null;
+      spinningRef.current = false;
+      joiningRef.current = false;
       return;
     }
 
@@ -345,6 +378,8 @@ function SpinListApp() {
     setIsSpinning(false);
     lastHandledNonceRef.current = null;
     pendingWinnerRef.current = null;
+    spinningRef.current = false;
+    joiningRef.current = false;
 
     const roomRef = doc(db, 'rooms', activeRoomId);
 
@@ -466,21 +501,64 @@ function SpinListApp() {
     return unsubscribe;
   }, [activeRoomId, roomNotFound, roomLoadError, roomRetryKey]);
 
-  // Local countdown ticker while timer is running
+  // Sync lightweight clock offset from same-origin server Date header so skewed phone clocks stay accurate
+  useEffect(() => {
+    let cancelled = false;
+    const syncClock = async () => {
+      try {
+        const before = Date.now();
+        const res = await fetch(`${window.location.origin}/?_t=${before}`, {
+          method: 'HEAD',
+          cache: 'no-store',
+        });
+        const after = Date.now();
+        const dateHeader = res.headers.get('date');
+        if (!cancelled && dateHeader && after - before < 5000) {
+          const serverMs = Date.parse(dateHeader);
+          if (Number.isFinite(serverMs)) {
+            serverClockOffsetRef.current = serverMs - Math.round((before + after) / 2);
+            setNowMs(Date.now() + serverClockOffsetRef.current);
+          }
+        }
+      } catch {
+        // Fallback to local clock silently
+      }
+    };
+    void syncClock();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Local countdown ticker while timer is running (updates once per second to prevent re-render lag)
   useEffect(() => {
     if (!room || room.status !== 'running') return;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 250);
-    return () => window.clearInterval(id);
-  }, [room?.status, room?.endsAtMs]);
+    const tick = () => {
+      const next = getNowMs();
+      setNowMs((prev) => (Math.floor(prev / 1000) === Math.floor(next / 1000) ? prev : next));
+    };
+    setNowMs(getNowMs());
+    const id = window.setInterval(tick, 1000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        setNowMs(getNowMs());
+      }
+    };
+    window.addEventListener('focus', handleVisibility);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', handleVisibility);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [room?.status, room?.endsAtMs, getNowMs]);
 
-  // Persist status='closed' in Firestore once timer hits 0 so all screens & lobby immediately show Ditutup
+  // Persist status='closed' in Firestore ONLY from the host device once timer hits 0
+  // so participants with skewed/fast phone clocks can never prematurely close registration
   useEffect(() => {
-    if (!activeRoomId || !room || room.status !== 'running') return;
+    if (!activeRoomId || !isAdminUnlocked || !room || room.status !== 'running') return;
     const roomEndsMs = room.endsAt ? room.endsAt.toMillis() : room.endsAtMs;
-    if (typeof roomEndsMs !== 'number' || nowMs < roomEndsMs) return;
+    if (typeof roomEndsMs !== 'number' || roomEndsMs <= 0 || nowMs < roomEndsMs) return;
 
     const key = `${activeRoomId}:${roomEndsMs}`;
     if (autoClosedKeyRef.current === key) return;
@@ -492,9 +570,12 @@ function SpinListApp() {
       endsAtMs: null,
       updatedAt: serverTimestamp(),
     }).catch(() => {
-      // Another client may have closed it already
+      // Allow retry if transient write error occurs
+      if (autoClosedKeyRef.current === key) {
+        autoClosedKeyRef.current = null;
+      }
     });
-  }, [activeRoomId, room, nowMs]);
+  }, [activeRoomId, isAdminUnlocked, room, nowMs]);
 
   // If the admin reset the participant list (empty after load), unlock this device for the new round
   useEffect(() => {
@@ -561,11 +642,15 @@ function SpinListApp() {
   const isClosed = useMemo(() => {
     if (!room) return false;
     if (room.status === 'closed') return true;
-    if (room.status === 'running' && endsAtMs !== null && nowMs >= endsAtMs) return true;
+    if (room.status === 'running' && typeof endsAtMs === 'number' && endsAtMs > 0 && nowMs >= endsAtMs) return true;
     return false;
   }, [room, endsAtMs, nowMs]);
 
   const isFull = participants.length >= effectiveMaxParticipants;
+  isClosedRef.current = isClosed;
+  isFullRef.current = isFull;
+  myJoinedEntryRef.current = myJoinedEntry;
+  effectiveMaxParticipantsRef.current = effectiveMaxParticipants;
 
   // Create a new Shareable Spin Room with sequential code (spinlistlucky01, spinlistlucky02, ...)
   const handleCreateRoom = async (input: CreateRoomInput) => {
@@ -620,7 +705,7 @@ function SpinListApp() {
           throw new Error('NO_CODE_AVAILABLE');
         }
 
-        const startEndsMs = Date.now() + clampedSec * 1000;
+        const startEndsMs = getNowMs() + clampedSec * 1000;
         tx.set(chosenRef, {
           title: input.title,
           roomCode: numericRoomCode,
@@ -738,11 +823,17 @@ function SpinListApp() {
     setCreateRoomError(null);
   };
 
-  // Duplicate-proof, 1-per-device & max-cap-proof atomic join
-  const handleJoin = async (rawName: string): Promise<boolean> => {
-    if (!activeRoomId) return false;
-    if (myJoinedEntry) {
-      setJoinError(`Kamu sudah terdaftar sebagai "${myJoinedEntry.name}". 1 orang hanya bisa memasukkan 1 nama.`);
+  const handleClearJoinFeedback = useCallback(() => {
+    setJoinError(null);
+    setJoinSuccess(null);
+  }, []);
+
+  // Duplicate-proof, 1-per-device, max-cap-proof & burst-contention-proof atomic join
+  const handleJoin = useCallback(async (rawName: string): Promise<boolean> => {
+    if (!activeRoomId || joiningRef.current) return false;
+    const existingMine = myJoinedEntryRef.current;
+    if (existingMine) {
+      setJoinError(`Kamu sudah terdaftar sebagai "${existingMine.name}". 1 orang hanya bisa memasukkan 1 nama.`);
       return false;
     }
     const cleanName = sanitizeDisplayName(rawName);
@@ -757,106 +848,139 @@ function SpinListApp() {
       return false;
     }
 
-    if (isClosed) {
+    if (isClosedRef.current) {
       setJoinError('Waktu sudah habis. Pendaftaran sudah ditutup.');
       return false;
     }
 
-    if (isFull) {
-      setJoinError(`Kuota peserta sudah penuh (${effectiveMaxParticipants}/${effectiveMaxParticipants}).`);
+    const maxCap = effectiveMaxParticipantsRef.current;
+    if (isFullRef.current) {
+      setJoinError(`Kuota peserta sudah penuh (${maxCap}/${maxCap}).`);
       return false;
     }
 
-    if (participants.some((p) => p.id === normalizedId)) {
+    if (participantsRef.current.some((p) => p.id === normalizedId)) {
       setJoinError(`Nama "${cleanName}" sudah terdaftar di list.`);
       return false;
     }
 
+    joiningRef.current = true;
     setJoining(true);
     setJoinError(null);
     setJoinSuccess(null);
 
     const participantRef = doc(db, 'rooms', activeRoomId, 'participants', normalizedId);
     const roomRef = doc(db, 'rooms', activeRoomId);
+    const MAX_ATTEMPTS = 3;
 
     try {
-      await runTransaction(db, async (tx) => {
-        const roomSnap = await tx.get(roomRef);
-        if (!roomSnap.exists()) {
-          throw new Error('ROOM_NOT_FOUND');
-        }
-        const r = roomSnap.data() as RoomData;
-        const rEndsMs = r.endsAt ? r.endsAt.toMillis() : r.endsAtMs;
-        if (r.status === 'closed' || (r.status === 'running' && rEndsMs !== null && Date.now() >= rEndsMs)) {
-          throw new Error('ROOM_CLOSED');
-        }
-        const currentCount = typeof r.participantCount === 'number' ? r.participantCount : participantsRef.current.length;
-        const cap = typeof r.maxParticipants === 'number' ? r.maxParticipants : DEFAULT_MAX_PARTICIPANTS;
-        if (currentCount >= cap) {
-          throw new Error('ROOM_FULL');
-        }
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        try {
+          await runTransaction(db, async (tx) => {
+            const roomSnap = await tx.get(roomRef);
+            if (!roomSnap.exists()) {
+              throw new Error('ROOM_NOT_FOUND');
+            }
+            const r = roomSnap.data() as RoomData;
+            const rEndsMs = r.endsAt ? r.endsAt.toMillis() : r.endsAtMs;
+            if (
+              r.status === 'closed' ||
+              (r.status === 'running' && typeof rEndsMs === 'number' && rEndsMs > 0 && getNowMs() >= rEndsMs)
+            ) {
+              throw new Error('ROOM_CLOSED');
+            }
+            const currentCount = typeof r.participantCount === 'number' ? r.participantCount : participantsRef.current.length;
+            const cap = typeof r.maxParticipants === 'number' ? r.maxParticipants : DEFAULT_MAX_PARTICIPANTS;
+            if (currentCount >= cap) {
+              throw new Error('ROOM_FULL');
+            }
 
-        const existingSnap = await tx.get(participantRef);
-        if (existingSnap.exists()) {
-          throw new Error('DUPLICATE_NAME');
-        }
+            const existingSnap = await tx.get(participantRef);
+            if (existingSnap.exists()) {
+              throw new Error('DUPLICATE_NAME');
+            }
 
-        tx.set(participantRef, {
-          name: cleanName,
-          normalizedName: normalizedId,
-          joinedAt: serverTimestamp(),
-          joinedAtMs: Date.now(),
-        });
+            tx.set(participantRef, {
+              name: cleanName,
+              normalizedName: normalizedId,
+              joinedAt: serverTimestamp(),
+              joinedAtMs: getNowMs(),
+            });
 
-        tx.update(roomRef, {
-          participantCount: currentCount + 1,
-          updatedAt: serverTimestamp(),
-        });
-      });
+            tx.update(roomRef, {
+              participantCount: currentCount + 1,
+              updatedAt: serverTimestamp(),
+            });
+          });
 
-      setJoinedRooms((prev) => {
-        const next = { ...prev, [activeRoomId]: { id: normalizedId, name: cleanName } };
-        writeJoinedRooms(next);
-        return next;
-      });
-      setLastJoinedId(normalizedId);
-      setJoinSuccess(`${cleanName} berhasil masuk list!`);
-      window.setTimeout(() => {
-        setLastJoinedId((cur) => (cur === normalizedId ? null : cur));
-      }, 2200);
-      return true;
-    } catch (error) {
-      if (error instanceof Error) {
-        if (error.message === 'DUPLICATE_NAME') {
-          setJoinError(`Nama "${cleanName}" sudah terdaftar di list.`);
-          return false;
-        }
-        if (error.message === 'ROOM_CLOSED') {
-          setJoinError('Waktu sudah habis. Pendaftaran sudah ditutup.');
-          return false;
-        }
-        if (error.message === 'ROOM_FULL') {
-          setJoinError(`Kuota peserta sudah penuh (${effectiveMaxParticipants}/${effectiveMaxParticipants}).`);
-          return false;
-        }
-        if (error.message === 'ROOM_NOT_FOUND') {
-          setJoinError('Room sudah tidak tersedia.');
-          return false;
-        }
-        if (error.message.toLowerCase().includes('permission')) {
-          setJoinError('Pendaftaran ditutup, kuota penuh, atau nama tidak valid.');
+          setJoinedRooms((prev) => {
+            const next = { ...prev, [activeRoomId]: { id: normalizedId, name: cleanName } };
+            writeJoinedRooms(next);
+            return next;
+          });
+          setLastJoinedId(normalizedId);
+          setJoinSuccess(`${cleanName} berhasil masuk list!`);
+          window.setTimeout(() => {
+            setLastJoinedId((cur) => (cur === normalizedId ? null : cur));
+          }, 2200);
+          return true;
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error);
+          const code = (error as { code?: string })?.code ?? '';
+          const isRetryable =
+            code === 'aborted' ||
+            code === 'failed-precondition' ||
+            code === 'unavailable' ||
+            code === 'deadline-exceeded' ||
+            msg.toLowerCase().includes('contention') ||
+            msg.toLowerCase().includes('aborted') ||
+            msg.toLowerCase().includes('unavailable');
+
+          if (isRetryable && attempt < MAX_ATTEMPTS) {
+            const jitterMs = 160 + Math.floor(Math.random() * 280) * attempt;
+            await new Promise((resolve) => window.setTimeout(resolve, jitterMs));
+            continue;
+          }
+
+          if (msg === 'DUPLICATE_NAME') {
+            setJoinError(`Nama "${cleanName}" sudah terdaftar di list.`);
+            return false;
+          }
+          if (msg === 'ROOM_CLOSED') {
+            setJoinError('Waktu sudah habis. Pendaftaran sudah ditutup.');
+            return false;
+          }
+          if (msg === 'ROOM_FULL') {
+            setJoinError(`Kuota peserta sudah penuh (${maxCap}/${maxCap}).`);
+            return false;
+          }
+          if (msg === 'ROOM_NOT_FOUND') {
+            setJoinError('Room sudah tidak tersedia.');
+            return false;
+          }
+          if (msg.toLowerCase().includes('permission')) {
+            setJoinError('Pendaftaran ditutup, kuota penuh, atau nama tidak valid.');
+            return false;
+          }
+          console.error('Join error:', error);
+          setJoinError(
+            isRetryable
+              ? 'Sedang ramai yang masuk bersamaan. Coba klik Masuk List sekali lagi.'
+              : 'Gagal menyimpan nama. Periksa koneksi internet lalu coba lagi.'
+          );
           return false;
         }
       }
-      handleFirestoreError(error, OperationType.CREATE, `rooms/${activeRoomId}/participants/${normalizedId}`);
+      return false;
     } finally {
+      joiningRef.current = false;
       setJoining(false);
     }
-  };
+  }, [activeRoomId, getNowMs]);
 
   // Trigger a fair synchronized wheel spin (host / admin only)
   const triggerSpin = useCallback(async (overrideList?: ParticipantData[]) => {
-    if (!activeRoomId) return;
+    if (!activeRoomId || spinningRef.current) return;
     if (!isAdminUnlocked) {
       showToast('Hanya pembuat room / admin yang bisa memutar roda.');
       return;
@@ -868,6 +992,7 @@ function SpinListApp() {
     const list = overrideList ?? participantsRef.current;
     if (list.length === 0 || isSpinning) return;
 
+    spinningRef.current = true;
     const winningIndex = pickRandomIndex(list.length);
     const winner = list[winningIndex];
     const sliceDeg = 360 / list.length;
@@ -882,7 +1007,7 @@ function SpinListApp() {
     const extraSpins = 6 + (list.length > 1 ? 1 : 0);
     const nextAngle = current + extraSpins * 360 + deltaToTarget;
 
-    const nextNonce = (room?.spinNonce ?? 0) + 1;
+    const nextNonce = Math.max(roomRefLatest.current?.spinNonce ?? 0, lastHandledNonceRef.current ?? 0) + 1;
 
     lastHandledNonceRef.current = nextNonce;
     isLocalSpinRef.current = true;
@@ -904,11 +1029,16 @@ function SpinListApp() {
         updatedAt: serverTimestamp(),
       });
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `rooms/${activeRoomId}`);
+      console.error('Spin sync error:', error);
+      spinningRef.current = false;
+      setIsSpinning(false);
+      pendingWinnerRef.current = null;
+      showToast('Koneksi bermasalah saat menyimpan hasil spin. Coba lagi.');
     }
-  }, [activeRoomId, effectiveDrawnCount, effectiveTotalWinners, isAdminUnlocked, isSpinning, room?.spinNonce, showToast]);
+  }, [activeRoomId, effectiveDrawnCount, effectiveTotalWinners, isAdminUnlocked, isSpinning, showToast]);
 
   const handleSpinComplete = useCallback(() => {
+    spinningRef.current = false;
     setIsSpinning(false);
     setWheelRotation(wheelAngleRef.current);
     if (pendingWinnerRef.current) {
@@ -979,7 +1109,8 @@ function SpinListApp() {
         }, 280);
       }
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `rooms/${activeRoomId}/participants/${target.id}`);
+      console.error('Remove winner error:', error);
+      showToast('Gagal menghapus pemenang. Coba lagi.');
     } finally {
       setAdminBusy(false);
     }
@@ -992,7 +1123,8 @@ function SpinListApp() {
     try {
       await recordWinnerIfNeeded(target, false);
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `rooms/${activeRoomId}`);
+      console.error('Log winner error:', error);
+      showToast('Gagal menyimpan riwayat pemenang.');
     } finally {
       setAdminBusy(false);
     }
@@ -1009,16 +1141,17 @@ function SpinListApp() {
       try {
         await recordWinnerIfNeeded(target, false);
       } catch (error) {
-        handleFirestoreError(error, OperationType.UPDATE, `rooms/${activeRoomId}`);
+        console.error('Close winner log error:', error);
+        showToast('Gagal menyimpan riwayat pemenang.');
       }
       return;
     }
     setActiveWinner(null);
   };
 
-  const handleRemoveParticipant = async (participant: ParticipantData) => {
+  const handleRemoveParticipant = useCallback(async (participant: ParticipantData) => {
     if (!activeRoomId) return;
-    const remainingCount = Math.max(0, participants.length - 1);
+    const remainingCount = Math.max(0, participantsRef.current.length - 1);
     try {
       const batch = writeBatch(db);
       batch.delete(doc(db, 'rooms', activeRoomId, 'participants', participant.id));
@@ -1029,16 +1162,18 @@ function SpinListApp() {
       await batch.commit();
       showToast(`${participant.name} dihapus.`);
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `rooms/${activeRoomId}/participants/${participant.id}`);
+      console.error('Remove participant error:', error);
+      showToast('Gagal menghapus peserta. Periksa koneksi lalu coba lagi.');
     }
-  };
+  }, [activeRoomId, showToast]);
 
-  // Timer controls
+  // Timer controls (host / admin only)
   const handleStartTimer = async (totalSeconds: number) => {
-    if (!activeRoomId) return;
+    if (!activeRoomId || !isAdminUnlocked) return;
     const clampedSec = Math.max(MIN_DURATION_SECONDS, Math.min(MAX_DURATION_SECONDS, Math.round(totalSeconds)));
     const clampedMin = Math.max(MIN_DURATION_MINUTES, Math.min(MAX_DURATION_MINUTES, Math.ceil(clampedSec / 60)));
-    const endsMs = Date.now() + clampedSec * 1000;
+    const nowAdjusted = getNowMs();
+    const endsMs = nowAdjusted + clampedSec * 1000;
     setAdminBusy(true);
     try {
       await updateDoc(doc(db, 'rooms', activeRoomId), {
@@ -1049,7 +1184,8 @@ function SpinListApp() {
         endsAtMs: endsMs,
         updatedAt: serverTimestamp(),
       });
-      setNowMs(Date.now());
+      autoClosedKeyRef.current = null;
+      setNowMs(nowAdjusted);
       showToast(`Timer ${formatDurationShort(clampedSec)} dimulai!`);
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `rooms/${activeRoomId}`);
@@ -1059,7 +1195,7 @@ function SpinListApp() {
   };
 
   const handleStopTimer = async () => {
-    if (!activeRoomId) return;
+    if (!activeRoomId || !isAdminUnlocked) return;
     setAdminBusy(true);
     try {
       await updateDoc(doc(db, 'rooms', activeRoomId), {
@@ -1077,7 +1213,7 @@ function SpinListApp() {
   };
 
   const handleResetTimer = async (totalSeconds: number) => {
-    if (!activeRoomId) return;
+    if (!activeRoomId || !isAdminUnlocked) return;
     const clampedSec = Math.max(MIN_DURATION_SECONDS, Math.min(MAX_DURATION_SECONDS, Math.round(totalSeconds)));
     const clampedMin = Math.max(MIN_DURATION_MINUTES, Math.min(MAX_DURATION_MINUTES, Math.ceil(clampedSec / 60)));
     setAdminBusy(true);
@@ -1090,6 +1226,7 @@ function SpinListApp() {
         endsAtMs: null,
         updatedAt: serverTimestamp(),
       });
+      autoClosedKeyRef.current = null;
       showToast(`Timer diatur ke ${formatDurationShort(clampedSec)}.`);
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `rooms/${activeRoomId}`);
@@ -1394,6 +1531,51 @@ function SpinListApp() {
     }
   };
 
+  const handleOwnerDeleteSingleRoom = async (roomId: string, roomTitle: string) => {
+    if (!isOwnerUnlocked || !roomId || deletingRoomId) return;
+    setDeletingRoomId(roomId);
+    try {
+      const [pSnap, wSnap] = await Promise.all([
+        getDocs(collection(db, 'rooms', roomId, 'participants')),
+        getDocs(collection(db, 'rooms', roomId, 'winners')),
+      ]);
+      const subDocs = [...pSnap.docs, ...wSnap.docs];
+      for (let i = 0; i < subDocs.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const s of subDocs.slice(i, i + 400)) {
+          batch.delete(s.ref);
+        }
+        await batch.commit();
+      }
+      await deleteDoc(doc(db, 'rooms', roomId));
+
+      setJoinedRooms((prev) => {
+        if (!prev[roomId]) return prev;
+        const next = { ...prev };
+        delete next[roomId];
+        writeJoinedRooms(next);
+        return next;
+      });
+      setUnlockedRooms((prev) => {
+        if (!prev[roomId]) return prev;
+        const next = { ...prev };
+        delete next[roomId];
+        writeAdminRooms(next);
+        return next;
+      });
+      if (activeRoomId === roomId) {
+        setRoomIdInUrl(null);
+        setActiveRoomId(null);
+      }
+      showToast(`Room "${roomTitle}" dihapus.`);
+    } catch (error) {
+      console.error('Delete single room error:', error);
+      showToast('Gagal menghapus room. Periksa koneksi lalu coba lagi.');
+    } finally {
+      setDeletingRoomId(null);
+    }
+  };
+
   const activeWinnerStillInList = activeWinner
     ? participants.some((p) => p.id === activeWinner.id)
     : false;
@@ -1460,10 +1642,14 @@ function SpinListApp() {
               <button
                 type="button"
                 onClick={() => void handleOpenOwnerPanel()}
-                className="h-9 px-3 rounded-xl bg-[#121726] hover:bg-[#1A2135] border border-[#EF4444]/40 text-xs sm:text-sm font-semibold text-[#F4F6FB] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className={`h-9 px-3 rounded-xl border text-xs sm:text-sm font-semibold text-[#F4F6FB] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  isOwnerUnlocked
+                    ? 'bg-[#DC2626]/20 hover:bg-[#DC2626]/30 border-[#EF4444]/70'
+                    : 'bg-[#121726] hover:bg-[#1A2135] border-[#EF4444]/40'
+                }`}
               >
-                <Crown className="w-3.5 h-3.5 text-[#F87171]" />
-                <span>Owner</span>
+                <Crown className={`w-3.5 h-3.5 ${isOwnerUnlocked ? 'text-[#FCA5A5]' : 'text-[#F87171]'}`} />
+                <span>{isOwnerUnlocked ? 'Owner Aktif' : 'Owner'}</span>
               </button>
             )}
 
@@ -1494,8 +1680,11 @@ function SpinListApp() {
             creating={creatingRoom}
             createError={createRoomError}
             joinError={joinRoomError}
+            isOwnerUnlocked={isOwnerUnlocked}
+            deletingRoomId={deletingRoomId}
             onCreateRoom={handleCreateRoom}
             onJoinRoomByCode={handleJoinRoomByCode}
+            onDeleteRoom={handleOwnerDeleteSingleRoom}
             onClearErrors={() => {
               setCreateRoomError(null);
               setJoinRoomError(null);
@@ -1613,6 +1802,7 @@ function SpinListApp() {
                       participantCount={participants.length}
                       maxParticipants={effectiveMaxParticipants}
                       busy={adminBusy}
+                      isAdminUnlocked={isAdminUnlocked}
                       onStartTimer={handleStartTimer}
                       onStopTimer={handleStopTimer}
                       onResetTimer={handleResetTimer}
@@ -1742,6 +1932,7 @@ function SpinListApp() {
                     participantCount={participants.length}
                     maxParticipants={effectiveMaxParticipants}
                     busy={adminBusy}
+                    isAdminUnlocked={isAdminUnlocked}
                     onStartTimer={handleStartTimer}
                     onStopTimer={handleStopTimer}
                     onResetTimer={handleResetTimer}
@@ -1758,11 +1949,8 @@ function SpinListApp() {
                     successMsg={joinSuccess}
                     isAdminUnlocked={isAdminUnlocked}
                     onJoin={handleJoin}
-                    onClearFeedback={() => {
-                      setJoinError(null);
-                      setJoinSuccess(null);
-                    }}
-                    onRemoveParticipant={(p) => void handleRemoveParticipant(p)}
+                    onClearFeedback={handleClearJoinFeedback}
+                    onRemoveParticipant={handleRemoveParticipant}
                     lastJoinedId={lastJoinedId}
                     myJoinedEntry={myJoinedEntry}
                   />
@@ -1916,9 +2104,12 @@ function SpinListApp() {
         <OwnerPanel
           ownerPinHash={ownerPinHash}
           loadingConfig={loadingOwnerConfig}
+          isOwnerUnlocked={isOwnerUnlocked}
           roomCount={lobbyRooms.length}
           nextRoomNumber={nextRoomNumber}
           busy={ownerBusy}
+          onOwnerUnlock={() => setOwnerUnlockedState(true)}
+          onOwnerLock={() => setOwnerUnlockedState(false)}
           onSetupPin={handleSetupOwnerPin}
           onChangePin={handleChangeOwnerPin}
           onResetAllWinners={handleOwnerResetAllWinners}

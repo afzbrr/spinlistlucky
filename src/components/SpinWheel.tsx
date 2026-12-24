@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import type { ParticipantData } from '../types';
 import { getContrastText, playTickSound, WHEEL_SLICE_COLORS } from '../utils/helpers';
 
@@ -21,7 +21,7 @@ function truncateLabel(text: string, maxChars: number): string {
   return `${text.slice(0, Math.max(1, maxChars - 1))}…`;
 }
 
-export function SpinWheel({
+export const SpinWheel = memo(function SpinWheel({
   participants,
   rotationDeg,
   targetRotationDeg,
@@ -31,41 +31,57 @@ export function SpinWheel({
   onSpinComplete,
 }: SpinWheelProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const offscreenRef = useRef<HTMLCanvasElement | null>(null);
+  const cacheKeyRef = useRef<string>('');
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const pointerRef = useRef<HTMLDivElement | null>(null);
   const currentAngleRef = useRef<number>(rotationDeg);
   const animFrameRef = useRef<number | null>(null);
   const lastSliceRef = useRef<number>(-1);
-  const [pointerKick, setPointerKick] = useState(0);
   const kickTimeoutRef = useRef<number | null>(null);
   const onSpinCompleteRef = useRef(onSpinComplete);
   const mutedRef = useRef(muted);
+  const participantsRef = useRef(participants);
 
   onSpinCompleteRef.current = onSpinComplete;
   mutedRef.current = muted;
+  participantsRef.current = participants;
 
-  const drawWheel = (angleDeg: number) => {
-    const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
+  const setPointerAngle = (deg: number) => {
+    const el = pointerRef.current;
+    if (!el) return;
+    el.style.transform = `translateX(-50%) rotate(${deg}deg)`;
+  };
 
-    const measuredWidth = container.clientWidth;
-    if (measuredWidth <= 0) return;
-
-    const cssSize = Math.min(measuredWidth, 440);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  // Pre-render the static wheel bitmap once per participant/size change
+  // so every animation frame only rotates & blits a single cached image (60fps even with 300 names)
+  const ensureWheelCache = (cssSize: number, dpr: number, list: ParticipantData[]): HTMLCanvasElement | null => {
     const pixelSize = Math.round(cssSize * dpr);
+    const listSig =
+      list.length === 0
+        ? 'empty'
+        : `${list.length}:${list.map((p) => `${p.id}|${p.name}`).join(',')}`;
+    const key = `${pixelSize}:${dpr}:${listSig}`;
 
-    if (canvas.width !== pixelSize || canvas.height !== pixelSize) {
-      canvas.width = pixelSize;
-      canvas.height = pixelSize;
+    if (offscreenRef.current && cacheKeyRef.current === key) {
+      return offscreenRef.current;
     }
 
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const off = offscreenRef.current ?? document.createElement('canvas');
+    offscreenRef.current = off;
+    if (off.width !== pixelSize || off.height !== pixelSize) {
+      off.width = pixelSize;
+      off.height = pixelSize;
+    }
+    cacheKeyRef.current = key;
+
+    const ctx = off.getContext('2d');
+    if (!ctx) return null;
 
     ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, pixelSize, pixelSize);
     ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, cssSize, cssSize);
 
     const cx = cssSize / 2;
     const cy = cssSize / 2;
@@ -81,10 +97,9 @@ export function SpinWheel({
     ctx.strokeStyle = 'rgba(59, 130, 246, 0.45)';
     ctx.stroke();
 
-    const count = participants.length;
+    const count = list.length;
 
     if (count === 0) {
-      // Clean empty red-blue studio wheel
       const segments = 8;
       const step = (Math.PI * 2) / segments;
       for (let i = 0; i < segments; i++) {
@@ -98,31 +113,47 @@ export function SpinWheel({
         ctx.lineWidth = 1.5;
         ctx.stroke();
       }
-
-      ctx.beginPath();
-      ctx.arc(cx, cy, 34, 0, Math.PI * 2);
-      ctx.fillStyle = '#0B0E17';
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#3B82F6';
-      ctx.stroke();
-
-      ctx.fillStyle = '#F4F6FB';
-      ctx.font = '600 13px "Plus Jakarta Sans", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('Kosong', cx, cy);
-
       ctx.restore();
-      return;
+      return off;
     }
 
     const sliceRad = (Math.PI * 2) / count;
-    const baseRad = ((angleDeg - 90) * Math.PI) / 180;
+    const baseRad = -Math.PI / 2;
 
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(baseRad);
+
+    let fontSize = 15;
+    let maxChars = 16;
+    if (count <= 4) {
+      fontSize = 17;
+      maxChars = 18;
+    } else if (count <= 8) {
+      fontSize = 15;
+      maxChars = 15;
+    } else if (count <= 14) {
+      fontSize = 13;
+      maxChars = 13;
+    } else if (count <= 24) {
+      fontSize = 11.5;
+      maxChars = 11;
+    } else if (count <= 40) {
+      fontSize = 10;
+      maxChars = 9;
+    } else if (count <= 80) {
+      fontSize = 8.5;
+      maxChars = 6;
+    } else {
+      fontSize = 7;
+      maxChars = 5;
+    }
+
+    const strokeW = count > 80 ? 0.5 : count > 40 ? 0.75 : 2;
+    const skipLabels = count > 180;
+    ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = count === 1 ? 'center' : 'right';
 
     for (let i = 0; i < count; i++) {
       const start = i * sliceRad;
@@ -138,63 +169,35 @@ export function SpinWheel({
       ctx.fill();
 
       if (count > 1) {
-        ctx.lineWidth = count > 40 ? 0.75 : 2;
+        ctx.lineWidth = strokeW;
         ctx.strokeStyle = '#0B0E17';
         ctx.stroke();
       }
 
-      // Draw name label radially
-      ctx.save();
-      ctx.rotate(mid);
-
-      const textColor = getContrastText(color);
-      ctx.fillStyle = textColor;
-      ctx.textBaseline = 'middle';
-
-      let fontSize = 15;
-      let maxChars = 16;
-      if (count <= 4) {
-        fontSize = 17;
-        maxChars = 18;
-      } else if (count <= 8) {
-        fontSize = 15;
-        maxChars = 15;
-      } else if (count <= 14) {
-        fontSize = 13;
-        maxChars = 13;
-      } else if (count <= 24) {
-        fontSize = 11.5;
-        maxChars = 11;
-      } else if (count <= 40) {
-        fontSize = 10;
-        maxChars = 9;
-      } else {
-        fontSize = 8.5;
-        maxChars = 6;
+      if (!skipLabels) {
+        ctx.save();
+        ctx.rotate(mid);
+        ctx.fillStyle = getContrastText(color);
+        const label = truncateLabel(list[i].name, maxChars);
+        if (count === 1) {
+          ctx.fillText(label, wheelRadius * 0.52, 0);
+        } else {
+          ctx.fillText(label, wheelRadius - 14, 0);
+        }
+        ctx.restore();
       }
-
-      const label = truncateLabel(participants[i].name, maxChars);
-      ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
-
-      if (count === 1) {
-        ctx.textAlign = 'center';
-        ctx.fillText(label, wheelRadius * 0.52, 0);
-      } else {
-        ctx.textAlign = 'right';
-        ctx.fillText(label, wheelRadius - 14, 0);
-      }
-      ctx.restore();
     }
 
     // Perimeter pegs at each slice boundary
     if (count <= 60) {
+      const pegRadius = count > 28 ? 2 : 3.2;
+      ctx.fillStyle = '#F4F5F7';
       for (let i = 0; i < count; i++) {
         const pegAngle = i * sliceRad;
         const px = Math.cos(pegAngle) * (outerRadius - 4);
         const py = Math.sin(pegAngle) * (outerRadius - 4);
         ctx.beginPath();
-        ctx.arc(px, py, count > 28 ? 2 : 3.2, 0, Math.PI * 2);
-        ctx.fillStyle = '#F4F5F7';
+        ctx.arc(px, py, pegRadius, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -208,29 +211,86 @@ export function SpinWheel({
     ctx.strokeStyle = 'rgba(0,0,0,0.35)';
     ctx.stroke();
 
-    // Center hub cap
-    ctx.beginPath();
-    ctx.arc(cx, cy, Math.max(22, cssSize * 0.072), 0, Math.PI * 2);
-    ctx.fillStyle = '#0B0E17';
-    ctx.fill();
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = '#3B82F6';
-    ctx.stroke();
+    ctx.restore();
+    return off;
+  };
 
-    ctx.beginPath();
-    ctx.arc(cx, cy, Math.max(8, cssSize * 0.025), 0, Math.PI * 2);
-    ctx.fillStyle = '#EF4444';
-    ctx.fill();
+  const drawFrame = (angleDeg: number) => {
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (!canvas || !container) return;
+
+    const measuredWidth = container.clientWidth;
+    if (measuredWidth <= 0) return;
+
+    const cssSize = Math.min(measuredWidth, 440);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pixelSize = Math.round(cssSize * dpr);
+
+    if (canvas.width !== pixelSize || canvas.height !== pixelSize) {
+      canvas.width = pixelSize;
+      canvas.height = pixelSize;
+    }
+
+    const list = participantsRef.current;
+    const cache = ensureWheelCache(cssSize, dpr, list);
+    const ctx = canvas.getContext('2d');
+    if (!ctx || !cache) return;
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, pixelSize, pixelSize);
+    ctx.scale(dpr, dpr);
+
+    const cx = cssSize / 2;
+    const cy = cssSize / 2;
+
+    // Single GPU-friendly rotated image blit
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((angleDeg * Math.PI) / 180);
+    ctx.drawImage(cache, -cx, -cy, cssSize, cssSize);
+    ctx.restore();
+
+    // Static center hub cap
+    if (list.length === 0) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+      ctx.fillStyle = '#0B0E17';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#3B82F6';
+      ctx.stroke();
+
+      ctx.fillStyle = '#F4F6FB';
+      ctx.font = '600 13px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Kosong', cx, cy);
+    } else {
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(22, cssSize * 0.072), 0, Math.PI * 2);
+      ctx.fillStyle = '#0B0E17';
+      ctx.fill();
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#3B82F6';
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(8, cssSize * 0.025), 0, Math.PI * 2);
+      ctx.fillStyle = '#EF4444';
+      ctx.fill();
+    }
 
     ctx.restore();
   };
 
-  const drawWheelRef = useRef(drawWheel);
-  drawWheelRef.current = drawWheel;
+  const drawFrameRef = useRef(drawFrame);
+  drawFrameRef.current = drawFrame;
 
   // Redraw when participants or resting rotation changes
   useEffect(() => {
-    drawWheelRef.current(currentAngleRef.current);
+    drawFrameRef.current(currentAngleRef.current);
   }, [participants, rotationDeg]);
 
   // Attach ResizeObserver once to keep wheel crisp on mobile tab switch or resize
@@ -247,7 +307,7 @@ export function SpinWheel({
       }
       rafId = requestAnimationFrame(() => {
         rafId = null;
-        drawWheelRef.current(currentAngleRef.current);
+        drawFrameRef.current(currentAngleRef.current);
       });
     });
 
@@ -264,7 +324,7 @@ export function SpinWheel({
   useEffect(() => {
     if (spinTriggerKey === 0) {
       currentAngleRef.current = rotationDeg;
-      drawWheel(rotationDeg);
+      drawFrameRef.current(rotationDeg);
       return;
     }
 
@@ -275,7 +335,8 @@ export function SpinWheel({
     const startAngle = currentAngleRef.current;
     const endAngle = targetRotationDeg;
     const startTime = performance.now();
-    const sliceDeg = participants.length > 0 ? 360 / participants.length : 360;
+    const spinCount = Math.max(1, participantsRef.current.length);
+    const sliceDeg = 360 / spinCount;
     lastSliceRef.current = Math.floor((((startAngle % 360) + 360) % 360) / sliceDeg);
 
     const prefersReduced =
@@ -285,7 +346,7 @@ export function SpinWheel({
 
     if (prefersReduced) {
       currentAngleRef.current = endAngle;
-      drawWheel(endAngle);
+      drawFrameRef.current(endAngle);
       onSpinCompleteRef.current();
       return;
     }
@@ -297,20 +358,20 @@ export function SpinWheel({
       const angle = startAngle + (endAngle - startAngle) * eased;
 
       currentAngleRef.current = angle;
-      drawWheel(angle);
+      drawFrameRef.current(angle);
 
-      if (participants.length > 1) {
+      if (spinCount > 1) {
         const normalized = ((angle % 360) + 360) % 360;
         const currentSlice = Math.floor(normalized / sliceDeg);
         if (currentSlice !== lastSliceRef.current) {
           lastSliceRef.current = currentSlice;
           playTickSound(mutedRef.current);
-          setPointerKick(-16);
+          setPointerAngle(-16);
           if (kickTimeoutRef.current !== null) {
             window.clearTimeout(kickTimeoutRef.current);
           }
           kickTimeoutRef.current = window.setTimeout(() => {
-            setPointerKick(0);
+            setPointerAngle(0);
           }, 55);
         }
       }
@@ -320,8 +381,8 @@ export function SpinWheel({
       } else {
         animFrameRef.current = null;
         currentAngleRef.current = endAngle;
-        drawWheel(endAngle);
-        setPointerKick(0);
+        drawFrameRef.current(endAngle);
+        setPointerAngle(0);
         onSpinCompleteRef.current();
       }
     };
@@ -331,19 +392,22 @@ export function SpinWheel({
     return () => {
       if (animFrameRef.current !== null) {
         cancelAnimationFrame(animFrameRef.current);
+        animFrameRef.current = null;
       }
       if (kickTimeoutRef.current !== null) {
         window.clearTimeout(kickTimeoutRef.current);
+        kickTimeoutRef.current = null;
       }
     };
   }, [spinTriggerKey, targetRotationDeg, durationMs]);
 
   return (
     <div ref={containerRef} className="relative w-full max-w-[440px] mx-auto aspect-square flex items-center justify-center select-none">
-      {/* Top 12 o'clock pointer */}
+      {/* Top 12 o'clock pointer (animated directly via DOM ref for zero React re-renders) */}
       <div
-        className="absolute -top-1 left-1/2 -translate-x-1/2 z-20 pointer-events-none origin-top transition-transform duration-75"
-        style={{ transform: `translateX(-50%) rotate(${pointerKick}deg)` }}
+        ref={pointerRef}
+        className="absolute -top-1 left-1/2 z-20 pointer-events-none origin-top transition-transform duration-75"
+        style={{ transform: 'translateX(-50%) rotate(0deg)' }}
         aria-hidden="true"
       >
         <svg width="36" height="44" viewBox="0 0 36 44" fill="none" className="drop-shadow-[0_6px_12px_rgba(0,0,0,0.7)]">
@@ -365,4 +429,4 @@ export function SpinWheel({
       />
     </div>
   );
-}
+});

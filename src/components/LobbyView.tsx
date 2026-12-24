@@ -8,6 +8,7 @@ import {
   Lock,
   PlusCircle,
   Search,
+  Trash2,
   Trophy,
   Users,
 } from 'lucide-react';
@@ -38,8 +39,11 @@ interface LobbyViewProps {
   creating: boolean;
   createError: string | null;
   joinError: string | null;
+  isOwnerUnlocked?: boolean;
+  deletingRoomId?: string | null;
   onCreateRoom: (input: CreateRoomInput) => Promise<void>;
   onJoinRoomByCode: (rawCode: string) => Promise<void>;
+  onDeleteRoom?: (roomId: string, roomTitle: string) => Promise<void>;
   onClearErrors: () => void;
 }
 
@@ -65,8 +69,11 @@ export function LobbyView({
   creating,
   createError,
   joinError,
+  isOwnerUnlocked = false,
+  deletingRoomId = null,
   onCreateRoom,
   onJoinRoomByCode,
+  onDeleteRoom,
   onClearErrors,
 }: LobbyViewProps) {
   const [mode, setMode] = useState<LobbyMode>('home');
@@ -83,16 +90,26 @@ export function LobbyView({
   // Join by code state
   const [codeInput, setCodeInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
-    if (mode !== 'list') return;
+    if (mode !== 'list') {
+      setConfirmDeleteId(null);
+      return;
+    }
     setNowMs(Date.now());
     const id = window.setInterval(() => {
       setNowMs(Date.now());
     }, 1000);
     return () => window.clearInterval(id);
   }, [mode]);
+
+  useEffect(() => {
+    if (!isOwnerUnlocked && confirmDeleteId !== null) {
+      setConfirmDeleteId(null);
+    }
+  }, [isOwnerUnlocked, confirmDeleteId]);
 
   const parsedMinutes = Math.min(180, parseInt(minutesInput || '0', 10) || 0);
   const parsedSeconds = Math.min(59, parseInt(secondsInput || '0', 10) || 0);
@@ -622,14 +639,20 @@ export function LobbyView({
                       ? 'Berjalan'
                       : 'Terbuka';
 
+              const isConfirming = isOwnerUnlocked && confirmDeleteId === roomSlug;
+              const isDeletingThis = deletingRoomId === roomSlug;
+
               return (
-                <button
+                <div
                   key={roomSlug || roomCode}
-                  type="button"
-                  onClick={() => void onJoinRoomByCode(roomSlug || roomCode)}
-                  className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
+                  className="w-full px-5 py-3.5 flex items-center justify-between gap-2.5 hover:bg-white/[0.03] transition-colors"
                 >
-                  <div className="min-w-0 space-y-1">
+                  <button
+                    type="button"
+                    disabled={isDeletingThis}
+                    onClick={() => void onJoinRoomByCode(roomSlug || roomCode)}
+                    className="flex-1 min-w-0 text-left space-y-1 cursor-pointer disabled:opacity-50"
+                  >
                     <p className="text-[15px] font-semibold text-[#F4F6FB] truncate">
                       {r.title}
                     </p>
@@ -646,12 +669,57 @@ export function LobbyView({
                         {statusLabel}
                       </span>
                     </p>
-                  </div>
+                  </button>
 
-                  <div className="shrink-0 w-10 h-10 rounded-xl bg-[#1A2135] text-[#F4F6FB] flex items-center justify-center">
-                    {closed ? <Lock className="w-4 h-4 text-[#F87171]" /> : <ArrowRight className="w-4 h-4 text-[#60A5FA]" />}
-                  </div>
-                </button>
+                  {isConfirming ? (
+                    <div className="shrink-0 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isDeletingThis}
+                        onClick={async () => {
+                          if (!onDeleteRoom || !roomSlug) return;
+                          await onDeleteRoom(roomSlug, r.title);
+                          setConfirmDeleteId(null);
+                        }}
+                        className="h-9 px-3 rounded-xl bg-[#DC2626] hover:bg-[#EF4444] text-white text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                      >
+                        {isDeletingThis ? 'Hapus...' : 'Hapus'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isDeletingThis}
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="h-9 px-2.5 rounded-xl bg-[#1A2135] hover:bg-[#222B44] text-[#CBD5E1] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="shrink-0 flex items-center gap-1.5">
+                      {isOwnerUnlocked && onDeleteRoom && roomSlug && (
+                        <button
+                          type="button"
+                          disabled={Boolean(deletingRoomId)}
+                          onClick={() => setConfirmDeleteId(roomSlug)}
+                          aria-label={`Hapus room ${r.title}`}
+                          title={`Hapus room ${r.title}`}
+                          className="w-10 h-10 rounded-xl bg-[#EF4444]/12 hover:bg-[#EF4444]/24 text-[#F87171] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={isDeletingThis}
+                        onClick={() => void onJoinRoomByCode(roomSlug || roomCode)}
+                        aria-label={`Masuk ke room ${r.title}`}
+                        className="w-10 h-10 rounded-xl bg-[#1A2135] hover:bg-[#222B44] text-[#F4F6FB] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {closed ? <Lock className="w-4 h-4 text-[#F87171]" /> : <ArrowRight className="w-4 h-4 text-[#60A5FA]" />}
+                      </button>
+                    </div>
+                  )}
+                </div>
               );
             })
           )}

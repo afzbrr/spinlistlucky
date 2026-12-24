@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { memo, useMemo, useState, type FormEvent } from 'react';
 import { CheckCircle2, Lock, Search, Trash2, UserPlus, Users } from 'lucide-react';
 import { MAX_NAME_LENGTH, type ParticipantData } from '../types';
 import { formatTimeHHMMSS } from '../utils/helpers';
@@ -20,7 +20,59 @@ interface ParticipantPanelProps {
   myJoinedEntry: { id: string; name: string } | null;
 }
 
-export function ParticipantPanel({
+interface ParticipantRowProps {
+  participant: ParticipantData;
+  order: number;
+  timeText: string;
+  isRecent: boolean;
+  isAdminUnlocked: boolean;
+  onRemoveParticipant: (participant: ParticipantData) => void;
+}
+
+const ParticipantRow = memo(function ParticipantRow({
+  participant,
+  order,
+  timeText,
+  isRecent,
+  isAdminUnlocked,
+  onRemoveParticipant,
+}: ParticipantRowProps) {
+  const numColor = order % 2 === 1 ? 'text-[#F87171]' : 'text-[#60A5FA]';
+
+  return (
+    <li
+      className={`flex items-center justify-between gap-3 px-4 sm:px-5 min-h-[54px] transition-colors ${
+        isRecent ? 'bg-[#2563EB]/16' : 'hover:bg-white/[0.025]'
+      }`}
+    >
+      <p className="text-[15px] text-[#F4F6FB] leading-snug min-w-0 truncate py-2.5">
+        <span className={`font-mono tabular-nums font-semibold mr-1.5 ${numColor}`}>
+          {order}.
+        </span>
+        <span className="font-medium">{participant.name}</span>
+        <span className="text-[#6E7B96] mx-2" aria-hidden="true">
+          -
+        </span>
+        <span className="font-mono tabular-nums text-xs sm:text-sm text-[#9AA6BF]">
+          {timeText}
+        </span>
+      </p>
+
+      {isAdminUnlocked && (
+        <button
+          type="button"
+          onClick={() => onRemoveParticipant(participant)}
+          aria-label={`Hapus ${participant.name}`}
+          className="w-11 h-11 -mr-2 rounded-xl flex items-center justify-center text-[#9AA6BF] hover:text-[#F87171] hover:bg-[#EF4444]/15 transition-colors shrink-0 cursor-pointer"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
+      )}
+    </li>
+  );
+});
+
+export const ParticipantPanel = memo(function ParticipantPanel({
   participants,
   maxParticipants,
   isClosed,
@@ -48,12 +100,25 @@ export function ParticipantPanel({
     }
   };
 
-  const trimmedSearch = searchQuery.trim().toLowerCase();
-  const visibleParticipants = participants
-    .map((p, index) => ({ participant: p, order: index + 1 }))
-    .filter(({ participant }) =>
-      trimmedSearch ? participant.name.toLowerCase().includes(trimmedSearch) : true
-    );
+  const formattedRows = useMemo(() => {
+    return participants.map((participant, index) => {
+      const dateObj = participant.joinedAt
+        ? participant.joinedAt.toDate()
+        : new Date(participant.joinedAtMs);
+      return {
+        participant,
+        order: index + 1,
+        timeText: formatTimeHHMMSS(dateObj),
+        lowerName: participant.name.toLowerCase(),
+      };
+    });
+  }, [participants]);
+
+  const visibleParticipants = useMemo(() => {
+    const trimmedSearch = searchQuery.trim().toLowerCase();
+    if (!trimmedSearch) return formattedRows;
+    return formattedRows.filter((row) => row.lowerName.includes(trimmedSearch));
+  }, [formattedRows, searchQuery]);
 
   return (
     <div className="space-y-4">
@@ -177,51 +242,21 @@ export function ParticipantPanel({
             </div>
           ) : (
             <ul className="divide-y divide-white/6" aria-label="Daftar peserta SPIN LIST LUCKY">
-              {visibleParticipants.map(({ participant, order }) => {
-                const dateObj = participant.joinedAt
-                  ? participant.joinedAt.toDate()
-                  : new Date(participant.joinedAtMs);
-                const timeText = formatTimeHHMMSS(dateObj);
-                const isRecent = lastJoinedId === participant.id;
-                const numColor = order % 2 === 1 ? 'text-[#F87171]' : 'text-[#60A5FA]';
-
-                return (
-                  <li
-                    key={participant.id}
-                    className={`flex items-center justify-between gap-3 px-4 sm:px-5 min-h-[54px] transition-colors ${
-                      isRecent ? 'bg-[#2563EB]/16' : 'hover:bg-white/[0.025]'
-                    }`}
-                  >
-                    <p className="text-[15px] text-[#F4F6FB] leading-snug min-w-0 truncate py-2.5">
-                      <span className={`font-mono tabular-nums font-semibold mr-1.5 ${numColor}`}>
-                        {order}.
-                      </span>
-                      <span className="font-medium">{participant.name}</span>
-                      <span className="text-[#6E7B96] mx-2" aria-hidden="true">
-                        -
-                      </span>
-                      <span className="font-mono tabular-nums text-xs sm:text-sm text-[#9AA6BF]">
-                        {timeText}
-                      </span>
-                    </p>
-
-                    {isAdminUnlocked && (
-                      <button
-                        type="button"
-                        onClick={() => onRemoveParticipant(participant)}
-                        aria-label={`Hapus ${participant.name}`}
-                        className="w-11 h-11 -mr-2 rounded-xl flex items-center justify-center text-[#9AA6BF] hover:text-[#F87171] hover:bg-[#EF4444]/15 transition-colors shrink-0 cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
+              {visibleParticipants.map(({ participant, order, timeText }) => (
+                <ParticipantRow
+                  key={participant.id}
+                  participant={participant}
+                  order={order}
+                  timeText={timeText}
+                  isRecent={lastJoinedId === participant.id}
+                  isAdminUnlocked={isAdminUnlocked}
+                  onRemoveParticipant={onRemoveParticipant}
+                />
+              ))}
             </ul>
           )}
         </div>
       </div>
     </div>
   );
-}
+});

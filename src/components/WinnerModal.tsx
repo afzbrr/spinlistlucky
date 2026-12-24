@@ -65,15 +65,22 @@ export function WinnerModal({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const w = (canvas.width = window.innerWidth);
-    const h = (canvas.height = window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const particles: ConfettiParticle[] = Array.from({ length: 72 }, () => ({
+    const particleCount = w < 640 ? 44 : 60;
+    const particles: ConfettiParticle[] = Array.from({ length: particleCount }, () => ({
       x: w / 2 + (Math.random() - 0.5) * 180,
       y: h * 0.35 + (Math.random() - 0.5) * 60,
       vx: (Math.random() - 0.5) * 14,
       vy: -Math.random() * 12 - 4,
-      size: 6 + Math.random() * 6,
+      size: 6 + Math.random() * 5,
       color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
       rotation: Math.random() * Math.PI * 2,
       vRot: (Math.random() - 0.5) * 0.25,
@@ -94,7 +101,7 @@ export function WinnerModal({
         p.vy += 0.34;
         p.vx *= 0.99;
         p.rotation += p.vRot;
-        p.alpha = Math.max(0, 1 - elapsed / 2800);
+        p.alpha = Math.max(0, 1 - elapsed / 2600);
 
         if (p.alpha > 0.02 && p.y < h + 40) {
           alive++;
@@ -110,6 +117,8 @@ export function WinnerModal({
 
       if (alive > 0) {
         rafId = requestAnimationFrame(tick);
+      } else {
+        ctx.clearRect(0, 0, w, h);
       }
     };
 

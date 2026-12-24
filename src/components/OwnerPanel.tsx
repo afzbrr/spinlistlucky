@@ -5,9 +5,12 @@ import { hashPin } from '../utils/helpers';
 interface OwnerPanelProps {
   ownerPinHash: string | null;
   loadingConfig: boolean;
+  isOwnerUnlocked: boolean;
   roomCount: number;
   nextRoomNumber: number;
   busy: boolean;
+  onOwnerUnlock: () => void;
+  onOwnerLock: () => void;
   onSetupPin: (pin: string) => Promise<void>;
   onChangePin: (newPin: string) => Promise<void>;
   onResetAllWinners: () => Promise<void>;
@@ -24,9 +27,12 @@ const MAX_OWNER_PASSWORD_LEN = 32;
 export function OwnerPanel({
   ownerPinHash,
   loadingConfig,
+  isOwnerUnlocked,
   roomCount,
   nextRoomNumber,
   busy,
+  onOwnerUnlock,
+  onOwnerLock,
   onSetupPin,
   onChangePin,
   onResetAllWinners,
@@ -34,7 +40,6 @@ export function OwnerPanel({
   onResetAllRooms,
   onClose,
 }: OwnerPanelProps) {
-  const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [pinConfirm, setPinConfirm] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
@@ -60,7 +65,7 @@ export function OwnerPanel({
     await onSetupPin(cleanPin);
     setPinInput('');
     setPinConfirm('');
-    setUnlocked(true);
+    onOwnerUnlock();
   };
 
   const handleUnlockSubmit = async (e: FormEvent) => {
@@ -76,7 +81,7 @@ export function OwnerPanel({
       const hashed = await hashPin(pinInput);
       if (hashed === ownerPinHash) {
         setPinInput('');
-        setUnlocked(true);
+        onOwnerUnlock();
       } else {
         setPinError('Sandi Owner salah. Coba lagi.');
       }
@@ -202,7 +207,7 @@ export function OwnerPanel({
               {busy ? 'Menyimpan...' : 'Simpan Sandi Owner & Masuk'}
             </button>
           </form>
-        ) : !unlocked ? (
+        ) : !isOwnerUnlocked ? (
           <form onSubmit={handleUnlockSubmit} className="space-y-4">
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-[#9AA6BF] flex items-center gap-1.5">
@@ -243,6 +248,10 @@ export function OwnerPanel({
           </form>
         ) : (
           <div className="space-y-4">
+            <div className="bg-[#2563EB]/12 border border-[#3B82F6]/30 rounded-2xl px-3.5 py-2.5 text-xs text-[#CBD5E1] leading-relaxed">
+              <span className="font-semibold text-[#60A5FA]">Mode Owner aktif.</span>{' '}
+              Buka <span className="font-semibold text-[#F4F6FB]">DAFTAR SPIN</span> untuk menghapus room satu per satu lewat tombol sampah di sebelah kanan.
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-[#0B0E17] border border-white/10 rounded-2xl p-3.5">
                 <p className="text-xs text-[#9AA6BF]">Room Aktif</p>
@@ -374,6 +383,16 @@ export function OwnerPanel({
                 </form>
               )}
               {pinError && <p role="alert" className="text-xs font-medium text-[#FCA5A5]">{pinError}</p>}
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onOwnerLock}
+                className="w-full h-10 rounded-xl text-xs font-semibold text-[#FCA5A5] hover:bg-[#EF4444]/12 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>Kunci Mode Owner</span>
+              </button>
             </div>
           </div>
         )}
