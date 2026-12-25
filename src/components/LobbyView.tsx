@@ -102,17 +102,20 @@ export function LobbyView({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
+  const hasRunningRoom = rooms.some((r) => r.status === 'running');
+
   useEffect(() => {
     if (mode !== 'list') {
       setConfirmDeleteId(null);
       return;
     }
+    if (!hasRunningRoom || loadError) return;
     setNowMs(Date.now());
     const id = window.setInterval(() => {
       setNowMs(Date.now());
     }, 1000);
     return () => window.clearInterval(id);
-  }, [mode]);
+  }, [mode, hasRunningRoom, loadError]);
 
   useEffect(() => {
     if (!isOwnerUnlocked && confirmDeleteId !== null) {

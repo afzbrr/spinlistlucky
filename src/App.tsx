@@ -759,7 +759,7 @@ function SpinListApp() {
       setNowMs((prev) => (Math.floor(prev / 1000) === Math.floor(next / 1000) ? prev : next));
     };
     setNowMs(getNowMs());
-    const id = window.setInterval(tick, 250);
+    const id = window.setInterval(tick, 500);
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
         setNowMs(getNowMs());
@@ -1222,6 +1222,11 @@ function SpinListApp() {
             setJoinError('Pendaftaran ditutup, kuota penuh, atau nama tidak valid.');
             return false;
           }
+          if (isQuotaExceededError(error)) {
+            console.warn('Firestore daily quota exceeded while joining room.');
+            setJoinError(QUOTA_EXCEEDED_MESSAGE);
+            return false;
+          }
           console.error('Join error:', error);
           setJoinError(
             isRetryable
@@ -1289,11 +1294,16 @@ function SpinListApp() {
         updatedAt: serverTimestamp(),
       });
     } catch (error) {
-      console.error('Spin sync error:', error);
       spinningRef.current = false;
       setIsSpinning(false);
       pendingWinnerRef.current = null;
-      showToast('Koneksi bermasalah saat menyimpan hasil spin. Coba lagi.');
+      if (isQuotaExceededError(error)) {
+        console.warn('Firestore daily quota exceeded while syncing spin.');
+        showToast('Kuota harian Firebase habis. Coba lagi setelah reset.');
+      } else {
+        console.error('Spin sync error:', error);
+        showToast('Koneksi bermasalah saat menyimpan hasil spin. Coba lagi.');
+      }
     }
   }, [activeRoomId, effectiveDrawnCount, effectiveTotalWinners, isAdminUnlocked, isSpinning, showToast]);
 
@@ -1369,8 +1379,13 @@ function SpinListApp() {
         }, 280);
       }
     } catch (error) {
-      console.error('Remove winner error:', error);
-      showToast('Gagal menghapus pemenang. Coba lagi.');
+      if (isQuotaExceededError(error)) {
+        console.warn('Firestore daily quota exceeded while removing winner.');
+        showToast('Kuota harian Firebase habis. Coba lagi setelah reset.');
+      } else {
+        console.error('Remove winner error:', error);
+        showToast('Gagal menghapus pemenang. Coba lagi.');
+      }
     } finally {
       setAdminBusy(false);
     }
@@ -1383,8 +1398,13 @@ function SpinListApp() {
     try {
       await recordWinnerIfNeeded(target, false);
     } catch (error) {
-      console.error('Log winner error:', error);
-      showToast('Gagal menyimpan riwayat pemenang.');
+      if (isQuotaExceededError(error)) {
+        console.warn('Firestore daily quota exceeded while logging winner.');
+        showToast('Kuota harian Firebase habis. Coba lagi setelah reset.');
+      } else {
+        console.error('Log winner error:', error);
+        showToast('Gagal menyimpan riwayat pemenang.');
+      }
     } finally {
       setAdminBusy(false);
     }
@@ -1401,8 +1421,13 @@ function SpinListApp() {
       try {
         await recordWinnerIfNeeded(target, false);
       } catch (error) {
-        console.error('Close winner log error:', error);
-        showToast('Gagal menyimpan riwayat pemenang.');
+        if (isQuotaExceededError(error)) {
+          console.warn('Firestore daily quota exceeded while saving winner log.');
+          showToast('Kuota harian Firebase habis. Coba lagi setelah reset.');
+        } else {
+          console.error('Close winner log error:', error);
+          showToast('Gagal menyimpan riwayat pemenang.');
+        }
       }
       return;
     }
