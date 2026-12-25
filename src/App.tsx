@@ -2794,8 +2794,8 @@ function SpinListApp() {
   );
 }
 
-// Ubah ke false saat web siap dibuka kembali
-const MAINTENANCE_MODE = true;
+// Ubah ke true jika ingin menutup web sementara
+const MAINTENANCE_MODE = false;
 
 function MaintenanceScreen() {
   return (
