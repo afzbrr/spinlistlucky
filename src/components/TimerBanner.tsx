@@ -1,5 +1,15 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, ChevronDown, ChevronUp, Clock, Lock, Play, RotateCcw, SlidersHorizontal, Square } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Lock,
+  Play,
+  RotateCcw,
+  SlidersHorizontal,
+  Square,
+} from 'lucide-react';
 import { MAX_DURATION_SECONDS, MIN_DURATION_SECONDS, type RoomStatus } from '../types';
 import { formatCountdown, formatDurationShort } from '../utils/helpers';
 
@@ -78,25 +88,37 @@ export function TimerBanner({
     displayTime = '00:00';
   }
 
-  let statusLabel = 'Siap dimulai · Pendaftaran terbuka';
-  let statusColor = 'text-[#60A5FA]';
+  let statusLabel = 'Pendaftaran Dibuka';
+  let statusColor = 'text-[#4ADE80]';
+  let barGradient = 'linear-gradient(90deg, #16A34A 0%, #4ADE80 100%)';
+  let tipColor = '#4ADE80';
   let StatusIcon = CheckCircle2;
 
   if (isClosed) {
-    statusLabel = 'Waktu habis · Pendaftaran ditutup';
-    statusColor = 'text-[#F87171]';
+    statusLabel = 'Waktu Habis · Ditutup';
+    statusColor = 'text-[#FF657B]';
+    barGradient = 'linear-gradient(90deg, #991B1B 0%, #FF2E4C 100%)';
+    tipColor = '#FF2E4C';
     StatusIcon = Lock;
   } else if (isFull) {
-    statusLabel = 'Kuota penuh · Siap diundi!';
-    statusColor = 'text-[#F87171]';
+    statusLabel = 'Kuota Penuh · Siap Spin!';
+    statusColor = 'text-[#FF657B]';
+    barGradient = 'linear-gradient(90deg, #991B1B 0%, #FF2E4C 100%)';
+    tipColor = '#FF2E4C';
     StatusIcon = Lock;
+  } else if (isUrgent) {
+    statusLabel = 'Segera Habis · Buruan!';
+    statusColor = 'text-[#FACC15]';
+    barGradient = 'linear-gradient(90deg, #DC2626 0%, #FACC15 100%)';
+    tipColor = '#FEF08A';
+    StatusIcon = AlertTriangle;
   } else if (status === 'running') {
-    statusLabel = isUrgent ? 'Segera habis · Buruan masuk!' : 'Timer berjalan · Pendaftaran terbuka';
-    statusColor = isUrgent ? 'text-[#F87171]' : 'text-[#60A5FA]';
-    StatusIcon = Clock;
+    statusLabel = 'Pendaftaran Dibuka';
+    statusColor = 'text-[#4ADE80]';
+    barGradient = 'linear-gradient(90deg, #2563EB 0%, #38BDF8 65%, #4ADE80 100%)';
+    tipColor = '#86EFAC';
+    StatusIcon = CheckCircle2;
   }
-
-  const barColor = isClosed || isUrgent ? 'bg-[#EF4444]' : status === 'running' ? 'bg-[#2563EB]' : 'bg-white/20';
 
   const parsedMinutes = Math.min(180, parseInt(minutesInput || '0', 10) || 0);
   const parsedSeconds = Math.min(59, parseInt(secondsInput || '0', 10) || 0);
@@ -111,44 +133,68 @@ export function TimerBanner({
   };
 
   return (
-    <div className="bg-[#121726] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3.5">
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0 space-y-1">
-          <div className={`flex items-center gap-1.5 text-xs sm:text-sm font-semibold ${statusColor}`}>
-            <StatusIcon className="w-4 h-4 shrink-0" />
+    <div className="card-3d-hero rounded-3xl p-4 sm:p-5 space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0 space-y-0.5">
+          <h2 className="text-[16px] font-normal text-[#E8EAF0] leading-[1.5]">
+            Timer Pendaftaran
+          </h2>
+          <div className={`flex items-center gap-1.5 text-[12px] font-normal ${statusColor}`}>
+            <StatusIcon className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">{statusLabel}</span>
           </div>
-          <p className="text-xs text-[#9AA6BF]">
+          <p className="text-[12px] font-normal text-[#9AA0B0] leading-[1.5]">
             Durasi {formatDurationShort(durationSeconds)} <span aria-hidden="true">·</span>{' '}
-            <span className="font-mono tabular-nums">
+            <span className="font-mono tabular-nums text-[#E8EAF0]">
               {participantCount}/{maxParticipants}
             </span>{' '}
             peserta
           </p>
         </div>
 
+        {/* Scoreboard Digital Clock Display — 28px, the ONLY large number with glow */}
         <div
-          className={`font-mono tabular-nums text-3xl sm:text-4xl font-bold tracking-tight shrink-0 ${
-            isClosed || isUrgent ? 'text-[#F87171]' : 'text-[#F4F6FB]'
+          className={`input-3d px-3.5 py-2 rounded-2xl border shrink-0 ${
+            isUrgent || isClosed
+              ? 'border-[#FF2E4C]/55'
+              : 'border-[#FACC15]/30'
           }`}
           aria-live="off"
         >
-          {displayTime}
+          <span
+            className={`block scoreboard-digits text-[28px] font-normal leading-none ${
+              isClosed || isUrgent ? 'text-[#FF4D67]' : 'text-[#FF657B]'
+            }`}
+          >
+            {displayTime}
+          </span>
         </div>
       </div>
 
-      <div className="h-2 w-full rounded-full bg-[#0B0E17] overflow-hidden">
+      {/* Shrinking progress bar (strictly transform: scaleX) */}
+      <div className="relative h-2.5 w-full rounded-full input-3d overflow-hidden p-[2px]">
         <div
-          className={`h-full rounded-full transition-all duration-300 ease-linear ${barColor}`}
-          style={{ width: `${Math.round(progress * 100)}%` }}
-        />
+          className="relative h-full w-full rounded-full origin-left transition-transform duration-200 ease-linear"
+          style={{
+            background: barGradient,
+            transform: `scaleX(${Math.max(0, Math.min(1, progress))})`,
+          }}
+        >
+          {progress > 0.02 && (
+            <span
+              aria-hidden="true"
+              className="absolute right-0 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full"
+              style={{ backgroundColor: tipColor }}
+            />
+          )}
+        </div>
       </div>
 
       {isAdminUnlocked && (
         <button
           type="button"
           onClick={() => setShowPicker((prev) => !prev)}
-          className="w-full h-11 px-3.5 rounded-xl bg-[#1A2135] hover:bg-[#222B44] text-[#F4F6FB] text-sm font-semibold flex items-center justify-between transition-colors cursor-pointer"
+          className="w-full h-10 px-3.5 rounded-xl btn-3d-dark text-[#E8EAF0] text-[13px] font-bold flex items-center justify-between cursor-pointer"
           aria-expanded={showPicker}
         >
           <span className="flex items-center gap-2">
@@ -156,15 +202,15 @@ export function TimerBanner({
             <span>Atur Waktu Timer</span>
           </span>
           {showPicker ? (
-            <ChevronUp className="w-4 h-4 text-[#9AA6BF]" />
+            <ChevronUp className="w-4 h-4 text-[#9AA0B0]" />
           ) : (
-            <ChevronDown className="w-4 h-4 text-[#9AA6BF]" />
+            <ChevronDown className="w-4 h-4 text-[#9AA0B0]" />
           )}
         </button>
       )}
 
       {isAdminUnlocked && showPicker && (
-        <div className="pt-3 border-t border-white/8 space-y-3.5">
+        <div className="pt-3 border-t border-white/10 space-y-3.5 animate-tab-in">
           <div className="grid grid-cols-6 gap-1.5">
             {PRESET_OPTIONS.map((preset) => {
               const active = parsedMinutes * 60 + parsedSeconds === preset.seconds;
@@ -173,10 +219,8 @@ export function TimerBanner({
                   key={preset.seconds}
                   type="button"
                   onClick={() => handlePreset(preset.seconds)}
-                  className={`h-10 rounded-xl font-mono tabular-nums text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#2563EB] text-white'
-                      : 'bg-[#0B0E17] text-[#F4F6FB] border border-white/10 hover:border-[#3B82F6]/60'
+                  className={`h-10 rounded-xl font-mono tabular-nums text-xs sm:text-sm font-extrabold cursor-pointer ${
+                    active ? 'chip-3d-active-blue' : 'chip-3d-idle'
                   }`}
                 >
                   {preset.label}
@@ -187,26 +231,26 @@ export function TimerBanner({
 
           <div className="grid grid-cols-2 gap-2.5">
             <label className="space-y-1">
-              <span className="block text-xs text-[#9AA6BF] font-medium">Menit</span>
+              <span className="block text-xs text-[#B6C3DE] font-semibold">Menit</span>
               <input
                 type="text"
                 inputMode="numeric"
                 value={minutesInput}
                 onChange={(e) => setMinutesInput(onlyDigits(e.target.value, 3))}
                 placeholder="0"
-                className="w-full h-11 px-3 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] font-mono tabular-nums text-center text-base focus:outline-none focus:border-[#3B82F6]"
+                className="w-full h-11 px-3 rounded-xl input-3d text-[#F8FAFC] font-mono tabular-nums text-center text-base focus:outline-none"
               />
             </label>
 
             <label className="space-y-1">
-              <span className="block text-xs text-[#9AA6BF] font-medium">Detik</span>
+              <span className="block text-xs text-[#B6C3DE] font-semibold">Detik</span>
               <input
                 type="text"
                 inputMode="numeric"
                 value={secondsInput}
                 onChange={(e) => setSecondsInput(onlyDigits(e.target.value, 2))}
                 placeholder="0"
-                className="w-full h-11 px-3 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] font-mono tabular-nums text-center text-base focus:outline-none focus:border-[#3B82F6]"
+                className="w-full h-11 px-3 rounded-xl input-3d text-[#F8FAFC] font-mono tabular-nums text-center text-base focus:outline-none"
               />
             </label>
           </div>
@@ -219,7 +263,7 @@ export function TimerBanner({
                 await onStartTimer(selectedTotalSeconds);
                 setShowPicker(false);
               }}
-              className="h-12 px-4 rounded-xl bg-[#2563EB] hover:bg-[#3B82F6] active:bg-[#1D4ED8] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
+              className="h-12 px-4 rounded-xl btn-3d-blue shimmer-btn text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 whitespace-nowrap"
             >
               <Play className="w-4 h-4 fill-current shrink-0" />
               <span>{status === 'running' ? 'Mulai Ulang' : 'Mulai Timer'}</span>
@@ -233,7 +277,7 @@ export function TimerBanner({
                   await onStopTimer();
                   setShowPicker(false);
                 }}
-                className="h-12 px-4 rounded-xl bg-[#EF4444]/18 hover:bg-[#EF4444]/28 text-[#FCA5A5] font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
+                className="h-12 px-4 rounded-xl btn-3d-red text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 whitespace-nowrap"
               >
                 <Square className="w-4 h-4 fill-current shrink-0" />
                 <span>Tutup List</span>
@@ -246,7 +290,7 @@ export function TimerBanner({
                   await onResetTimer(selectedTotalSeconds);
                   setShowPicker(false);
                 }}
-                className="h-12 px-4 rounded-xl bg-[#1A2135] hover:bg-[#222B44] text-[#F4F6FB] font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
+                className="h-12 px-4 rounded-xl btn-3d-dark text-[#F8FAFC] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 whitespace-nowrap"
               >
                 <RotateCcw className="w-4 h-4 shrink-0" />
                 <span>Simpan & Reset</span>

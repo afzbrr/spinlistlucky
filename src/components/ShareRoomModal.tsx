@@ -85,7 +85,7 @@ export function ShareRoomModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-glass-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="share-room-title"
@@ -93,7 +93,7 @@ export function ShareRoomModal({
         if (e.target === e.currentTarget && !justCreated) onClose();
       }}
     >
-      <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scroll bg-[#121726] border border-white/14 rounded-3xl p-6 space-y-5 shadow-[0_24px_80px_rgba(0,0,0,0.7)] animate-modal-pop">
+      <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scroll card-3d-hero rounded-3xl p-6 space-y-5 animate-modal-pop">
         {!justCreated && (
           <button
             type="button"
@@ -106,13 +106,13 @@ export function ShareRoomModal({
         )}
 
         <div className="space-y-1 pr-10">
-          <p className="text-xs font-semibold text-[#60A5FA]">
+          <p className="text-[12px] font-normal text-[#60A5FA]">
             {justCreated ? 'Room berhasil dibuat' : 'Bagikan room spin'}
           </p>
-          <h2 id="share-room-title" className="font-display text-2xl font-bold text-[#F4F6FB] break-words">
+          <h2 id="share-room-title" className="text-[20px] font-bold text-[#E8EAF0] break-words leading-[1.3]">
             {roomTitle}
           </h2>
-          <p className="text-xs text-[#9AA6BF]">
+          <p className="text-[12px] font-normal text-[#9AA0B0]">
             Maksimal {maxParticipants} peserta
           </p>
         </div>
@@ -150,18 +150,18 @@ export function ShareRoomModal({
                 }}
                 placeholder="https://spinlistlucky.vercel.app"
                 aria-label="Domain web Vercel"
-                className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-[#0B0E17] border border-[#3B82F6] text-xs font-mono text-[#F4F6FB] focus:outline-none"
+                className="flex-1 min-w-0 h-11 px-3 rounded-xl input-3d text-xs font-mono text-[#F4F6FB] focus:outline-none focus:border-[#3B82F6]"
               />
               <button
                 type="button"
                 onClick={handleSaveUrl}
-                className="h-11 px-4 rounded-xl bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-bold shrink-0 cursor-pointer"
+                className="h-11 px-4 rounded-xl btn-3d-blue text-white text-xs font-bold shrink-0 cursor-pointer"
               >
                 Simpan
               </button>
             </div>
           ) : (
-            <div className="px-4 py-3.5 rounded-2xl bg-[#0B0E17] border border-[#2563EB]/35">
+            <div className="px-4 py-3.5 rounded-2xl input-3d border-[#3B82F6]/35">
               <p className="text-xs sm:text-sm font-mono font-semibold text-[#60A5FA] break-all leading-snug">
                 {directRoomUrl}
               </p>
@@ -170,7 +170,7 @@ export function ShareRoomModal({
         </div>
 
         {/* Updated Direct-Link Tutorial Preview */}
-        <div className="bg-[#0B0E17] border border-white/10 rounded-2xl p-4 space-y-2.5">
+        <div className="input-3d rounded-2xl p-4 space-y-2.5">
           <p className="text-xs font-semibold text-[#F4F6FB]">Cara masuk untuk peserta:</p>
           <ol className="text-xs text-[#CBD5E1] space-y-1.5 list-decimal list-inside leading-relaxed">
             <li>
@@ -192,7 +192,7 @@ export function ShareRoomModal({
             <button
               type="button"
               onClick={() => void handleCopy()}
-              className="h-13 rounded-2xl bg-[#1A2135] hover:bg-[#222B44] border border-white/12 text-[#F4F6FB] font-display font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="h-12 rounded-2xl btn-3d-dark text-[#E8EAF0] font-bold text-[15px] flex items-center justify-center gap-2 cursor-pointer"
             >
               {copied ? (
                 <>
@@ -210,11 +210,7 @@ export function ShareRoomModal({
             <button
               type="button"
               onClick={() => void handleShare()}
-              className={`h-13 rounded-2xl text-white font-display font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-                sharedDone
-                  ? 'bg-[#1D4ED8]'
-                  : 'bg-[#2563EB] hover:bg-[#3B82F6] active:bg-[#1D4ED8]'
-              }`}
+              className="h-12 rounded-2xl btn-3d-blue text-white font-bold text-[15px] flex items-center justify-center gap-2 cursor-pointer"
             >
               {sharedDone ? (
                 <>
@@ -234,16 +230,16 @@ export function ShareRoomModal({
             <button
               type="button"
               onClick={onEnterRoom}
-              className="w-full h-13 rounded-2xl bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] text-white font-display font-bold text-base flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full h-12 rounded-2xl btn-3d-red text-white font-bold text-[16px] flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>Masuk ke Room</span>
-              <ArrowRight className="w-5 h-5" />
+              <ArrowRight className="w-4 h-4" />
             </button>
           ) : (
             <button
               type="button"
               onClick={onClose}
-              className="w-full h-11 rounded-2xl text-[#9AA6BF] hover:text-[#F4F6FB] hover:bg-white/6 font-medium text-sm transition-colors cursor-pointer"
+              className="w-full h-10 rounded-2xl text-[#9AA0B0] hover:text-[#E8EAF0] hover:bg-white/6 font-normal text-[13px] transition-colors cursor-pointer"
             >
               Tutup
             </button>

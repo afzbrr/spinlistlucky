@@ -8,8 +8,10 @@ import {
   Lock,
   PlusCircle,
   Search,
+  Sparkles,
   Trash2,
   Trophy,
+  Type,
   Users,
 } from 'lucide-react';
 import {
@@ -25,6 +27,7 @@ import {
 } from '../types';
 import { formatDurationShort, isFourDigitCode, normalizeRoomId } from '../utils/helpers';
 import { EmojiText } from './AppleEmoji';
+import { MiniWheelEmblem } from './MiniWheelEmblem';
 
 export interface CreateRoomInput {
   title: string;
@@ -79,7 +82,6 @@ export function LobbyView({
 }: LobbyViewProps) {
   const [mode, setMode] = useState<LobbyMode>('home');
 
-  // Create form state (leave max peserta & jumlah pemenang empty so user types freely)
   const [title, setTitle] = useState('');
   const [maxInput, setMaxInput] = useState('');
   const [winnersInput, setWinnersInput] = useState('');
@@ -88,7 +90,6 @@ export function LobbyView({
   const [pin, setPin] = useState(DEFAULT_ADMIN_PIN);
   const [localCreateError, setLocalCreateError] = useState<string | null>(null);
 
-  // Join by code state
   const [codeInput, setCodeInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -181,88 +182,129 @@ export function LobbyView({
   });
 
   if (mode === 'home') {
+    const steps = [
+      <span key="1">
+        Klik link{' '}
+        <a
+          href="https://spinlistlucky.vercel.app"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-[#60A5FA] hover:text-[#93C5FD] underline underline-offset-2 font-semibold break-all"
+        >
+          https://spinlistlucky.vercel.app
+        </a>
+      </span>,
+      <span key="2">Klik buat room</span>,
+      <span key="3">Isi semua pertanyaan</span>,
+      <span key="4">
+        Scroll ke bawah klik <span className="font-bold text-white">Buat Room Spin</span>
+      </span>,
+      <span key="5">Salin lalu bagikan</span>,
+      <span key="6">Tunggu waktu habis atau jumlah peserta full bisa langsung spin</span>,
+    ];
+
     return (
-      <div className="min-h-[calc(100dvh-56px)] flex items-center justify-center py-8 px-4">
+      <div className="min-h-[calc(100dvh-56px)] flex items-center justify-center py-6 sm:py-10 px-4">
         <div className="w-full max-w-lg space-y-6">
-          <div className="text-center space-y-2">
-            <h1
-              className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#F4F6FB] leading-[1.1]"
-              style={{ textWrap: 'balance' }}
-            >
-              SPIN LIST <span className="text-[#EF4444]">LUCKY</span>
-            </h1>
-            <p className="text-xs font-medium text-[#F4F6FB] tracking-wide">
-              web dibuat oleh faiz +3721 @istamina
-            </p>
-            <p className="text-sm text-[#9AA6BF] max-w-md mx-auto leading-relaxed pt-1">
-              Undian nama dengan batas peserta, jumlah pemenang, dan timer otomatis yang praktis di HP.
-            </p>
+          {/* TV Game-Show Hero Emblem & Slanted Title (TITLE FONT, SIZE, AND GLOW UNCHANGED!) */}
+          <div className="text-center space-y-3 animate-stage-in">
+            <div className="flex justify-center">
+              <MiniWheelEmblem size={96} />
+            </div>
+
+            <div className="space-y-2">
+              <h1 className="show-logo-title text-[36px] sm:text-[44px] tracking-tight">
+                <span className="show-logo-white">SPIN LIST</span>{' '}
+                <span className="show-logo-lucky-wrap">
+                  <span className="show-logo-red">LUCKY</span>
+                </span>
+              </h1>
+              <p className="text-[13px] font-normal text-[#E8EAF0] leading-[1.5]">
+                web dibuat oleh faiz +3721 @istamina
+              </p>
+              <p className="text-[13px] font-normal text-[#9AA0B0] max-w-md mx-auto leading-[1.5]">
+                Undian nama dengan batas peserta, jumlah pemenang, dan timer otomatis yang praktis di HP.
+              </p>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Primary 3D Physical Show CTAs */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 animate-stage-in">
             <button
               type="button"
               onClick={() => openMode('create')}
-              className="group h-14 px-5 rounded-2xl bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] active:scale-[0.99] text-white transition-all cursor-pointer shadow-[0_8px_24px_rgba(220,38,38,0.28)] flex items-center justify-between gap-3"
+              className="h-14 px-5 rounded-2xl btn-3d-red text-white cursor-pointer flex items-center justify-between gap-3"
             >
               <span className="flex items-center gap-2.5 min-w-0">
                 <PlusCircle className="w-5 h-5 shrink-0" />
-                <span className="font-display text-base font-bold tracking-tight whitespace-nowrap">
+                <span className="text-[16px] font-bold tracking-wide whitespace-nowrap leading-none">
                   BUAT SPIN
                 </span>
               </span>
-              <ArrowRight className="w-4 h-4 text-white/85 group-hover:translate-x-0.5 transition-transform shrink-0" />
+              <ArrowRight className="w-4 h-4 text-white shrink-0" />
             </button>
 
             <button
               type="button"
               onClick={() => openMode('list')}
-              className="group h-14 px-5 rounded-2xl bg-[#2563EB] hover:bg-[#3B82F6] active:bg-[#1D4ED8] active:scale-[0.99] text-white transition-all cursor-pointer shadow-[0_8px_24px_rgba(37,99,235,0.28)] flex items-center justify-between gap-3"
+              className="h-14 px-5 rounded-2xl btn-3d-blue text-white cursor-pointer flex items-center justify-between gap-3"
             >
               <span className="flex items-center gap-2.5 min-w-0">
                 <ListChecks className="w-5 h-5 shrink-0" />
-                <span className="font-display text-base font-bold tracking-tight whitespace-nowrap">
+                <span className="text-[16px] font-bold tracking-wide whitespace-nowrap leading-none">
                   DAFTAR SPIN
                 </span>
               </span>
-              <ArrowRight className="w-4 h-4 text-white/85 group-hover:translate-x-0.5 transition-transform shrink-0" />
+              <ArrowRight className="w-4 h-4 text-white shrink-0" />
             </button>
           </div>
 
-          {/* Tutorial / Cara Membuat Spin List Lucky */}
+          {/* Game-Show Stepper Guide Card */}
           <section
             aria-label="Cara membuat Spin List Lucky"
-            className="bg-[#121726] border border-white/10 rounded-2xl p-5 space-y-4"
+            className="card-3d-hero rounded-3xl p-5 sm:p-6 space-y-4 animate-stage-in"
           >
-            <h2 className="text-sm font-bold text-[#F4F6FB] tracking-wide">
-              CARA MEMBUAT SPIN LIST LUCKY
-            </h2>
+            <div className="flex items-center gap-3">
+              <span className="w-8 h-8 rounded-xl icon-box-3d-gold flex items-center justify-center shrink-0 text-[#451A03]">
+                <Sparkles className="w-4 h-4 stroke-[2.2]" />
+              </span>
+              <h2 className="text-[16px] font-normal text-[#E8EAF0] leading-[1.5]">
+                Cara membuat Spin List Lucky
+              </h2>
+            </div>
 
-            <ol className="space-y-2 text-sm text-[#CBD5E1] leading-relaxed list-decimal list-inside">
-              <li>
-                Klik link{' '}
-                <a
-                  href="https://spinlistlucky.vercel.app"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[#60A5FA] hover:text-[#93C5FD] underline underline-offset-2 font-medium break-all"
-                >
-                  https://spinlistlucky.vercel.app
-                </a>
-              </li>
-              <li>Klik buat room</li>
-              <li>Isi semua pertanyaan</li>
-              <li>Scroll ke bawah klik <span className="font-semibold text-[#F4F6FB]">Buat Room Spin</span></li>
-              <li>Salin lalu bagikan</li>
-              <li>Tunggu waktu habis atau jumlah peserta full bisa langsung spin</li>
+            {/* Connected timeline stepper */}
+            <ol className="relative space-y-3 text-[13px] font-normal text-[#E8EAF0] leading-[1.5] pl-0">
+              {steps.map((content, idx) => (
+                <li key={idx} className="relative flex items-start gap-3">
+                  {idx < steps.length - 1 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-[11px] top-6 bottom-[-12px] w-[1.5px] bg-[#60A5FA]/35"
+                    />
+                  )}
+                  <span
+                    className={`relative z-10 w-6 h-6 rounded-full flex items-center justify-center shrink-0 font-mono text-[12px] font-normal text-white mt-0.5 ${
+                      idx === steps.length - 1
+                        ? 'icon-box-3d-gold text-[#451A03]'
+                        : idx % 2 === 0
+                          ? 'icon-box-3d-blue'
+                          : 'icon-box-3d-red'
+                    }`}
+                  >
+                    {idx + 1}
+                  </span>
+                  <span className="min-w-0 pt-0.5">{content}</span>
+                </li>
+              ))}
             </ol>
 
-            <div className="pt-3 border-t border-white/8 flex items-start gap-3 text-sm leading-relaxed">
-              <span className="mt-0.5 w-6 h-6 rounded-lg bg-[#2563EB]/20 text-[#60A5FA] flex items-center justify-center shrink-0">
+            <div className="pt-4 border-t border-white/10 flex items-start gap-3 text-[13px] font-normal leading-[1.5]">
+              <span className="mt-0.5 w-7 h-7 rounded-lg icon-box-3d-blue text-white flex items-center justify-center shrink-0">
                 <ListChecks className="w-3.5 h-3.5" />
               </span>
-              <p className="text-[#CBD5E1]">
-                <span className="font-bold text-[#60A5FA]">DAFTAR SPIN</span> adalah menu untuk melihat semua room spin yang tersedia. Di sini kamu bisa langsung memilih room, menempel link, atau memasukkan kode 4 angka untuk masuk dan mendaftarkan nama (peserta juga bisa langsung klik link dari host tanpa mengetik kode).
+              <p className="text-[#9AA0B0]">
+                <span className="text-[#60A5FA]">Daftar Spin</span> adalah menu untuk melihat semua room spin yang tersedia. Di sini kamu bisa langsung memilih room, menempel link, atau memasukkan kode 4 angka untuk masuk dan mendaftarkan nama (peserta juga bisa langsung klik link dari host tanpa mengetik kode).
               </p>
             </div>
           </section>
@@ -275,29 +317,39 @@ export function LobbyView({
     const activeError = localCreateError || createError;
 
     return (
-      <div className="max-w-lg mx-auto py-5 sm:py-8 px-4 space-y-5">
+      <div className="max-w-lg mx-auto py-5 sm:py-8 px-4 space-y-4">
         <button
           type="button"
           onClick={() => openMode('home')}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#9AA6BF] hover:text-[#F4F6FB] transition-colors cursor-pointer min-h-[44px]"
+          className="inline-flex items-center gap-1.5 h-10 px-3 -ml-2 rounded-xl text-[13px] font-normal text-[#9AA0B0] hover:text-[#E8EAF0] hover:bg-white/6 transition-colors cursor-pointer"
         >
           <ChevronLeft className="w-4 h-4" />
           <span>Kembali</span>
         </button>
 
-        <div className="bg-[#121726] border border-white/10 rounded-3xl p-5 sm:p-7 space-y-6">
-          <div className="space-y-1">
-            <h1 className="font-display text-2xl font-bold text-[#F4F6FB]">BUAT SPIN</h1>
-            <p className="text-sm text-[#9AA6BF]">
-              Atur nama room, maksimal peserta, jumlah pemenang, dan durasi pendaftaran.
-            </p>
+        <div className="card-3d-hero rounded-3xl p-5 sm:p-6 space-y-5 animate-stage-in">
+          <div className="flex items-center gap-3">
+            <span className="w-10 h-10 rounded-xl icon-box-3d-red flex items-center justify-center text-white shrink-0">
+              <PlusCircle className="w-5 h-5" />
+            </span>
+            <div>
+              <h1 className="text-[20px] font-bold text-[#E8EAF0] leading-[1.3]">
+                Buat Room Spin
+              </h1>
+              <p className="text-[13px] font-normal text-[#9AA0B0] leading-[1.5]">
+                Atur nama room, peserta, pemenang, dan durasi undian.
+              </p>
+            </div>
           </div>
 
           <form onSubmit={handleCreateSubmit} className="space-y-5" noValidate>
             {/* Room Name */}
             <div className="space-y-2">
-              <label htmlFor="room-title" className="block text-sm font-semibold text-[#F4F6FB]">
-                Nama Room Spin
+              <label htmlFor="room-title" className="flex items-center gap-2 text-[13px] font-normal text-[#E8EAF0]">
+                <span className="w-6 h-6 rounded-lg icon-box-3d-red flex items-center justify-center text-white shrink-0">
+                  <Type className="w-3.5 h-3.5" />
+                </span>
+                <span>Nama room spin</span>
               </label>
               <input
                 id="room-title"
@@ -312,23 +364,25 @@ export function LobbyView({
                 }}
                 maxLength={MAX_TITLE_LENGTH}
                 placeholder="Contoh: Giveaway Malam Minggu"
-                className="w-full h-13 px-4 rounded-2xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] placeholder:text-[#6E7B96] text-base focus:outline-none focus:border-[#EF4444] focus:ring-2 focus:ring-[#EF4444]/25"
+                className="w-full h-12 px-4 rounded-xl input-3d input-3d-red text-[#E8EAF0] placeholder:text-[#6E7588] text-[14px] focus:outline-none"
               />
             </div>
 
             {/* Max Participants */}
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor="max-participants" className="flex items-center gap-1.5 text-sm font-semibold text-[#F4F6FB]">
-                  <Users className="w-4 h-4 text-[#60A5FA]" />
-                  <span>Maksimal Peserta</span>
+                <label htmlFor="max-participants" className="flex items-center gap-2 text-[13px] font-normal text-[#E8EAF0]">
+                  <span className="w-6 h-6 rounded-lg icon-box-3d-blue flex items-center justify-center text-white shrink-0">
+                    <Users className="w-3.5 h-3.5" />
+                  </span>
+                  <span>Maksimal peserta</span>
                 </label>
-                <span className="font-mono tabular-nums text-xs text-[#9AA6BF]">
+                <span className="font-mono tabular-nums text-[12px] font-normal text-[#9AA0B0]">
                   {MIN_MAX_PARTICIPANTS}–{MAX_MAX_PARTICIPANTS} orang
                 </span>
               </div>
 
-              <div className="grid grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-5 gap-2">
                 {MAX_PRESETS.map((preset) => (
                   <button
                     key={preset}
@@ -337,10 +391,8 @@ export function LobbyView({
                       setMaxInput(String(preset));
                       setLocalCreateError(null);
                     }}
-                    className={`h-10 rounded-xl font-mono tabular-nums text-sm font-semibold transition-colors cursor-pointer ${
-                      parsedMax === preset
-                        ? 'bg-[#2563EB] text-white'
-                        : 'bg-[#0B0E17] text-[#F4F6FB] border border-white/10 hover:border-[#3B82F6]/60'
+                    className={`h-10 rounded-xl font-mono tabular-nums text-[13px] font-normal cursor-pointer ${
+                      parsedMax === preset ? 'chip-3d-active-blue' : 'chip-3d-idle'
                     }`}
                   >
                     {preset}
@@ -358,23 +410,25 @@ export function LobbyView({
                   setLocalCreateError(null);
                 }}
                 placeholder="Ketik maksimal peserta"
-                className="w-full h-12 px-4 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] placeholder:text-[#6E7B96] font-mono tabular-nums text-base focus:outline-none focus:border-[#3B82F6]"
+                className="w-full h-11 px-4 rounded-xl input-3d text-[#E8EAF0] placeholder:text-[#6E7588] font-mono tabular-nums text-[14px] focus:outline-none"
               />
             </div>
 
             {/* Total Winners */}
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor="total-winners" className="flex items-center gap-1.5 text-sm font-semibold text-[#F4F6FB]">
-                  <Trophy className="w-4 h-4 text-[#F87171]" />
-                  <span>Jumlah Pemenang</span>
+                <label htmlFor="total-winners" className="flex items-center gap-2 text-[13px] font-normal text-[#E8EAF0]">
+                  <span className="w-6 h-6 rounded-lg icon-box-3d-gold flex items-center justify-center text-[#451A03] shrink-0">
+                    <Trophy className="w-3.5 h-3.5" />
+                  </span>
+                  <span>Jumlah pemenang</span>
                 </label>
-                <span className="font-mono tabular-nums text-xs text-[#9AA6BF]">
+                <span className="font-mono tabular-nums text-[12px] font-normal text-[#FACC15]">
                   {parsedWinners > 0 ? `${parsedWinners}x spin` : `1–${MAX_TOTAL_WINNERS}`}
                 </span>
               </div>
 
-              <div className="grid grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-5 gap-2">
                 {WINNER_PRESETS.map((preset) => (
                   <button
                     key={preset}
@@ -383,10 +437,8 @@ export function LobbyView({
                       setWinnersInput(String(preset));
                       setLocalCreateError(null);
                     }}
-                    className={`h-10 rounded-xl font-mono tabular-nums text-sm font-semibold transition-colors cursor-pointer ${
-                      parsedWinners === preset
-                        ? 'bg-[#DC2626] text-white'
-                        : 'bg-[#0B0E17] text-[#F4F6FB] border border-white/10 hover:border-[#EF4444]/60'
+                    className={`h-10 rounded-xl font-mono tabular-nums text-[13px] font-normal cursor-pointer ${
+                      parsedWinners === preset ? 'chip-3d-active-red' : 'chip-3d-idle'
                     }`}
                   >
                     {preset}
@@ -404,23 +456,25 @@ export function LobbyView({
                   setLocalCreateError(null);
                 }}
                 placeholder="Ketik jumlah pemenang"
-                className="w-full h-12 px-4 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] placeholder:text-[#6E7B96] font-mono tabular-nums text-base focus:outline-none focus:border-[#EF4444]"
+                className="w-full h-11 px-4 rounded-xl input-3d input-3d-red text-[#E8EAF0] placeholder:text-[#6E7588] font-mono tabular-nums text-[14px] focus:outline-none"
               />
             </div>
 
             {/* Duration */}
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-sm font-semibold text-[#F4F6FB]">
-                  <Clock className="w-4 h-4 text-[#60A5FA]" />
-                  <span>Durasi Pendaftaran</span>
+                <span className="flex items-center gap-2 text-[13px] font-normal text-[#E8EAF0]">
+                  <span className="w-6 h-6 rounded-lg icon-box-3d-blue flex items-center justify-center text-white shrink-0">
+                    <Clock className="w-3.5 h-3.5" />
+                  </span>
+                  <span>Durasi pendaftaran</span>
                 </span>
-                <span className="font-mono tabular-nums text-xs text-[#9AA6BF]">
+                <span className="font-mono tabular-nums text-[12px] font-normal text-[#9AA0B0]">
                   {formatDurationShort(selectedTotalSeconds)}
                 </span>
               </div>
 
-              <div className="grid grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-5 gap-2">
                 {DURATION_PRESETS.map((preset) => (
                   <button
                     key={preset.seconds}
@@ -430,10 +484,10 @@ export function LobbyView({
                       setSecondsInput(String(preset.seconds % 60));
                       setLocalCreateError(null);
                     }}
-                    className={`h-10 rounded-xl font-mono tabular-nums text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                    className={`h-10 rounded-xl font-mono tabular-nums text-[12px] font-normal cursor-pointer ${
                       parsedMinutes * 60 + parsedSeconds === preset.seconds
-                        ? 'bg-[#2563EB] text-white'
-                        : 'bg-[#0B0E17] text-[#F4F6FB] border border-white/10 hover:border-[#3B82F6]/60'
+                        ? 'chip-3d-active-blue'
+                        : 'chip-3d-idle'
                     }`}
                   >
                     {preset.label}
@@ -443,7 +497,7 @@ export function LobbyView({
 
               <div className="grid grid-cols-2 gap-2.5">
                 <label className="space-y-1">
-                  <span className="block text-xs text-[#9AA6BF]">Menit</span>
+                  <span className="block text-[12px] font-normal text-[#9AA0B0]">Menit</span>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -453,11 +507,11 @@ export function LobbyView({
                       setLocalCreateError(null);
                     }}
                     placeholder="0"
-                    className="w-full h-12 px-3 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] placeholder:text-[#6E7B96] font-mono tabular-nums text-center text-base focus:outline-none focus:border-[#3B82F6]"
+                    className="w-full h-11 px-3 rounded-xl input-3d text-[#E8EAF0] placeholder:text-[#6E7588] font-mono tabular-nums text-center text-[14px] focus:outline-none"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="block text-xs text-[#9AA6BF]">Detik</span>
+                  <span className="block text-[12px] font-normal text-[#9AA0B0]">Detik</span>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -467,20 +521,22 @@ export function LobbyView({
                       setLocalCreateError(null);
                     }}
                     placeholder="0"
-                    className="w-full h-12 px-3 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] placeholder:text-[#6E7B96] font-mono tabular-nums text-center text-base focus:outline-none focus:border-[#3B82F6]"
+                    className="w-full h-11 px-3 rounded-xl input-3d text-[#E8EAF0] placeholder:text-[#6E7588] font-mono tabular-nums text-center text-[14px] focus:outline-none"
                   />
                 </label>
               </div>
-              <p className="text-xs text-[#9AA6BF]">
+              <p className="text-[12px] font-normal text-[#9AA0B0] leading-[1.5]">
                 Waktu pendaftaran langsung berjalan begitu room selesai dibuat.
               </p>
             </div>
 
             {/* Admin PIN */}
             <div className="space-y-2">
-              <label htmlFor="create-pin" className="flex items-center gap-1.5 text-sm font-semibold text-[#F4F6FB]">
-                <KeyRound className="w-4 h-4 text-[#9AA6BF]" />
-                <span>PIN Admin Room (4–12 digit)</span>
+              <label htmlFor="create-pin" className="flex items-center gap-2 text-[13px] font-normal text-[#E8EAF0]">
+                <span className="w-6 h-6 rounded-lg icon-box-3d-gold flex items-center justify-center text-[#451A03] shrink-0">
+                  <KeyRound className="w-3.5 h-3.5" />
+                </span>
+                <span>PIN admin room (4–12 digit)</span>
               </label>
               <input
                 id="create-pin"
@@ -492,12 +548,12 @@ export function LobbyView({
                   setLocalCreateError(null);
                 }}
                 placeholder="1234"
-                className="w-full h-12 px-4 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] font-mono tracking-[0.2em] text-base focus:outline-none focus:border-[#3B82F6]"
+                className="w-full h-11 px-4 rounded-xl input-3d text-[#E8EAF0] font-mono tracking-[0.2em] text-[14px] focus:outline-none"
               />
             </div>
 
             {activeError && (
-              <p role="alert" className="text-sm font-medium text-[#FCA5A5]">
+              <p role="alert" className="text-[13px] font-normal text-[#FCA5A5] leading-[1.5]">
                 {activeError}
               </p>
             )}
@@ -505,10 +561,10 @@ export function LobbyView({
             <button
               type="submit"
               disabled={creating}
-              className="w-full h-14 rounded-2xl bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] text-white font-display font-bold text-lg flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+              className="w-full h-14 rounded-2xl btn-3d-red text-white text-[16px] font-bold tracking-wide flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <PlusCircle className="w-5 h-5" />
-              <span>{creating ? 'Membuat Room...' : 'Buat Room Spin'}</span>
+              <span>{creating ? 'MEMBUAT ROOM...' : 'BUAT ROOM SPIN'}</span>
             </button>
           </form>
         </div>
@@ -518,23 +574,30 @@ export function LobbyView({
 
   // DAFTAR SPIN view
   return (
-    <div className="max-w-2xl mx-auto py-5 sm:py-8 px-4 space-y-5">
+    <div className="max-w-2xl mx-auto py-5 sm:py-8 px-4 space-y-4">
       <button
         type="button"
         onClick={() => openMode('home')}
-        className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#9AA6BF] hover:text-[#F4F6FB] transition-colors cursor-pointer min-h-[44px]"
+        className="inline-flex items-center gap-1.5 h-10 px-3 -ml-2 rounded-xl text-[13px] font-normal text-[#9AA0B0] hover:text-[#E8EAF0] hover:bg-white/6 transition-colors cursor-pointer"
       >
         <ChevronLeft className="w-4 h-4" />
         <span>Kembali</span>
       </button>
 
       {/* Join by code */}
-      <div className="bg-[#121726] border border-white/10 rounded-3xl p-5 sm:p-6 space-y-4">
-        <div className="space-y-1">
-          <h1 className="font-display text-2xl font-bold text-[#F4F6FB]">DAFTAR SPIN</h1>
-          <p className="text-sm text-[#9AA6BF]">
-            Masukkan kode 4 angka, tempel link room, atau pilih langsung dari daftar di bawah.
-          </p>
+      <div className="card-3d-hero rounded-3xl p-5 space-y-4 animate-stage-in">
+        <div className="flex items-center gap-3">
+          <span className="w-10 h-10 rounded-xl icon-box-3d-blue flex items-center justify-center text-white shrink-0">
+            <ListChecks className="w-5 h-5" />
+          </span>
+          <div>
+            <h1 className="text-[20px] font-bold text-[#E8EAF0] leading-[1.3]">
+              Daftar Spin
+            </h1>
+            <p className="text-[13px] font-normal text-[#9AA0B0] leading-[1.5]">
+              Masukkan kode 4 angka, tempel link room, atau pilih dari daftar.
+            </p>
+          </div>
         </div>
 
         <form onSubmit={handleJoinCodeSubmit} className="flex flex-col sm:flex-row gap-2.5">
@@ -547,69 +610,72 @@ export function LobbyView({
             }}
             placeholder="Tempel link atau kode 4 angka"
             aria-label="Link Room atau Kode 4 Angka"
-            className="w-full sm:flex-1 sm:min-w-0 h-13 shrink-0 px-4 rounded-2xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] placeholder:text-[#6E7B96] font-mono text-sm sm:text-base focus:outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#2563EB]/30"
+            className="w-full sm:flex-1 sm:min-w-0 h-12 shrink-0 px-4 rounded-xl input-3d text-[#E8EAF0] placeholder:text-[#6E7588] font-mono text-[14px] focus:outline-none"
           />
           <button
             type="submit"
             disabled={!isFourDigitCode(codeInput) && !normalizeRoomId(codeInput)}
-            className="h-13 px-6 rounded-2xl bg-[#2563EB] hover:bg-[#3B82F6] active:bg-[#1D4ED8] text-white font-bold text-base flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-45"
+            className="h-12 px-6 rounded-xl btn-3d-blue text-white text-[16px] font-bold tracking-wide flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45"
           >
-            <span>Masuk Room</span>
+            <span>MASUK</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
 
         {joinError && (
-          <p role="alert" className="text-sm font-medium text-[#FCA5A5]">
+          <p role="alert" className="text-[13px] font-normal text-[#FCA5A5] leading-[1.5]">
             {joinError}
           </p>
         )}
       </div>
 
       {/* Active Rooms List */}
-      <div className="bg-[#121726] border border-white/10 rounded-3xl overflow-hidden">
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/8">
-          <h2 className="text-base font-semibold text-[#F4F6FB]">Room Tersedia</h2>
-          <span className="font-mono tabular-nums text-xs text-[#9AA6BF]">
+      <div className="card-3d rounded-3xl overflow-hidden animate-stage-in">
+        <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-white/10">
+          <h2 className="text-[16px] font-normal text-[#E8EAF0] leading-[1.5]">
+            Room Tersedia
+          </h2>
+          <span className="font-mono tabular-nums text-[12px] font-normal text-[#9AA0B0]">
             {rooms.length} room
           </span>
         </div>
 
         {rooms.length > 5 && (
-          <div className="px-5 pt-3 pb-2 border-b border-white/6">
+          <div className="px-5 pt-3 pb-2 border-b border-white/8">
             <div className="relative">
-              <Search className="w-4 h-4 text-[#6E7B96] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#9AA0B0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari nama atau kode room..."
-                className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#0B0E17] border border-white/10 text-sm text-[#F4F6FB] placeholder:text-[#6E7B96] focus:outline-none focus:border-[#3B82F6]"
+                className="w-full h-10 pl-10 pr-4 rounded-xl input-3d text-[13px] text-[#E8EAF0] placeholder:text-[#6E7588] focus:outline-none"
               />
             </div>
           </div>
         )}
 
-        <div className="divide-y divide-white/6 max-h-[420px] overflow-y-auto custom-scroll">
+        <div className="divide-y divide-white/8 max-h-[440px] overflow-y-auto custom-scroll">
           {loadingRooms ? (
             <div className="p-5 space-y-3">
               {[1, 2, 3].map((n) => (
-                <div key={n} className="h-16 rounded-2xl bg-white/5 animate-pulse" />
+                <div key={n} className="h-14 rounded-2xl bg-white/5" />
               ))}
             </div>
           ) : filteredRooms.length === 0 ? (
-            <div className="px-5 py-12 text-center space-y-3">
-              <p className="text-sm font-medium text-[#F4F6FB]">
+            <div className="px-5 py-10 text-center space-y-3">
+              <MiniWheelEmblem size={72} dimmed />
+              <p className="text-[13px] font-normal text-[#E8EAF0]">
                 {rooms.length === 0 ? 'Belum ada room spin yang dibuat' : 'Room tidak ditemukan'}
               </p>
               {rooms.length === 0 && (
                 <button
                   type="button"
                   onClick={() => openMode('create')}
-                  className="inline-flex h-11 px-5 rounded-xl bg-[#DC2626] hover:bg-[#EF4444] text-white text-sm font-semibold items-center gap-2 cursor-pointer"
+                  className="inline-flex h-12 px-6 rounded-2xl btn-3d-red text-white text-[16px] font-bold items-center gap-2 cursor-pointer"
                 >
                   <PlusCircle className="w-4 h-4" />
-                  <span>BUAT SPIN Pertama</span>
+                  <span>BUAT SPIN</span>
                 </button>
               )}
             </div>
@@ -652,11 +718,13 @@ export function LobbyView({
                     onClick={() => void onJoinRoomByCode(roomSlug || roomCode)}
                     className="flex-1 min-w-0 text-left space-y-1 cursor-pointer disabled:opacity-50"
                   >
-                    <p className="text-[15px] font-semibold text-[#F4F6FB] truncate">
-                      <EmojiText text={r.title} size={16} />
+                    <p className="text-[14px] font-bold text-[#E8EAF0] leading-[1.5] truncate">
+                      <EmojiText text={r.title} size={15} />
                     </p>
-                    <p className="text-xs text-[#9AA6BF] flex items-center gap-2 flex-wrap">
-                      <span className="font-mono font-semibold text-[#60A5FA]">/{roomSlug}</span>
+                    <p className="text-[12px] font-normal text-[#9AA0B0] flex items-center gap-1.5 flex-wrap leading-[1.5]">
+                      <span className="font-mono text-[#60A5FA]">
+                        /{roomSlug}
+                      </span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums">
                         {count}/{max} peserta
@@ -664,7 +732,7 @@ export function LobbyView({
                       <span aria-hidden="true">·</span>
                       <span>{targetW} pemenang</span>
                       <span aria-hidden="true">·</span>
-                      <span className={closed ? 'text-[#F87171]' : 'text-[#60A5FA]'}>
+                      <span className={closed ? 'text-[#FF657B]' : 'text-[#4ADE80]'}>
                         {statusLabel}
                       </span>
                     </p>
@@ -680,7 +748,7 @@ export function LobbyView({
                           await onDeleteRoom(roomSlug, r.title);
                           setConfirmDeleteId(null);
                         }}
-                        className="h-9 px-3 rounded-xl bg-[#DC2626] hover:bg-[#EF4444] text-white text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                        className="h-9 px-3 rounded-xl btn-3d-red text-white text-[12px] font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
                       >
                         {isDeletingThis ? 'Hapus...' : 'Hapus'}
                       </button>
@@ -688,7 +756,7 @@ export function LobbyView({
                         type="button"
                         disabled={isDeletingThis}
                         onClick={() => setConfirmDeleteId(null)}
-                        className="h-9 px-2.5 rounded-xl bg-[#1A2135] hover:bg-[#222B44] text-[#CBD5E1] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        className="h-9 px-2.5 rounded-xl btn-3d-dark text-[#E8EAF0] text-[12px] font-normal cursor-pointer disabled:opacity-50"
                       >
                         Batal
                       </button>
@@ -701,8 +769,7 @@ export function LobbyView({
                           disabled={Boolean(deletingRoomId)}
                           onClick={() => setConfirmDeleteId(roomSlug)}
                           aria-label={`Hapus room ${r.title}`}
-                          title={`Hapus room ${r.title}`}
-                          className="w-10 h-10 rounded-xl bg-[#EF4444]/12 hover:bg-[#EF4444]/24 text-[#F87171] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45"
+                          className="w-10 h-10 rounded-xl bg-[#EF4444]/14 hover:bg-[#EF4444]/24 text-[#FF657B] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -712,9 +779,9 @@ export function LobbyView({
                         disabled={isDeletingThis}
                         onClick={() => void onJoinRoomByCode(roomSlug || roomCode)}
                         aria-label={`Masuk ke room ${r.title}`}
-                        className="w-10 h-10 rounded-xl bg-[#1A2135] hover:bg-[#222B44] text-[#F4F6FB] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+                        className="w-10 h-10 rounded-xl btn-3d-dark text-[#E8EAF0] flex items-center justify-center cursor-pointer disabled:opacity-50"
                       >
-                        {closed ? <Lock className="w-4 h-4 text-[#F87171]" /> : <ArrowRight className="w-4 h-4 text-[#60A5FA]" />}
+                        {closed ? <Lock className="w-4 h-4 text-[#FF657B]" /> : <ArrowRight className="w-4 h-4 text-[#60A5FA]" />}
                       </button>
                     </div>
                   )}

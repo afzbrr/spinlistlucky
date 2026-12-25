@@ -26,7 +26,7 @@ import {
   type Query,
   type QuerySnapshot,
 } from 'firebase/firestore';
-import { ChevronLeft, Crown, Disc3, Lock, MessageCircle, RefreshCw, Share2, ShieldCheck, Users, Volume2, VolumeX } from 'lucide-react';
+import { Check, ChevronLeft, Copy, Crown, Disc3, Lock, MessageCircle, RefreshCw, Share2, ShieldCheck, Users, Volume2, VolumeX } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { EmojiText } from './components/AppleEmoji';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -36,7 +36,9 @@ import { ParticipantPanel } from './components/ParticipantPanel';
 import { RoomChat } from './components/RoomChat';
 import { ShareRoomModal } from './components/ShareRoomModal';
 import { SpinWheel } from './components/SpinWheel';
+import { StageBackdrop } from './components/StageBackdrop';
 import { TimerBanner } from './components/TimerBanner';
+import { Trophy3D } from './components/Trophy3D';
 import { WinnerModal } from './components/WinnerModal';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -64,6 +66,7 @@ import {
   type WinnerLogData,
 } from './types';
 import {
+  copyTextToClipboard,
   extractRoomIdFromUrl,
   formatDurationShort,
   formatSequentialRoomCode,
@@ -217,6 +220,7 @@ function SpinListApp() {
   const [mobileTab, setMobileTab] = useState<MobileTab>('list');
   mobileTabRef.current = mobileTab;
   const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [copiedRoomCode, setCopiedRoomCode] = useState(false);
   const [ownerModalOpen, setOwnerModalOpen] = useState(false);
   const [ownerPinHash, setOwnerPinHash] = useState<string | null>(null);
   const [loadingOwnerConfig, setLoadingOwnerConfig] = useState(false);
@@ -1870,10 +1874,24 @@ function SpinListApp() {
     ? participants.length > 1
     : participants.length > 0;
 
+  const winnersSorted = useMemo(() => {
+    return [...winners].sort((a, b) => {
+      if (a.round !== b.round) return a.round - b.round;
+      const at = a.wonAt ? a.wonAt.toMillis() : 0;
+      const bt = b.wonAt ? b.wonAt.toMillis() : 0;
+      return at - bt;
+    });
+  }, [winners]);
+
+  const winnerSlotsCount = Math.max(effectiveTotalWinners, winnersSorted.length);
+
   return (
-    <div className="min-h-dvh bg-[#0B0E17] text-[#F4F6FB] flex flex-col">
-      {/* Compact Sticky Header */}
-      <header className="sticky top-0 z-30 h-13 bg-[#0B0E17]/92 backdrop-blur-md border-b border-white/10">
+    <div className="min-h-dvh text-[#F4F7FF] flex flex-col relative">
+      {/* Live 60fps TV Game-Show Stage Backdrop */}
+      <StageBackdrop />
+
+      {/* Compact Sticky Glass Header */}
+      <header className="sticky top-0 z-30 h-13 header-3d">
         <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 min-w-0">
             {activeRoomId && (
@@ -1881,7 +1899,7 @@ function SpinListApp() {
                 type="button"
                 onClick={handleBackToLobby}
                 aria-label="Kembali ke beranda"
-                className="w-10 h-10 -ml-1 rounded-xl flex items-center justify-center text-[#9AA6BF] hover:text-[#F4F6FB] hover:bg-white/8 transition-colors cursor-pointer shrink-0"
+                className="w-10 h-10 -ml-1 rounded-xl flex items-center justify-center text-[#B6C3DE] hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
@@ -1889,9 +1907,10 @@ function SpinListApp() {
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="font-display text-[15px] sm:text-lg font-bold tracking-tight text-[#F4F6FB] whitespace-nowrap truncate cursor-pointer"
+              className="show-logo-title text-[21px] sm:text-[24px] tracking-wide whitespace-nowrap truncate cursor-pointer"
             >
-              SPIN LIST <span className="text-[#EF4444]">LUCKY</span>
+              <span className="text-[#F8FAFC]">SPIN LIST</span>{' '}
+              <span className="text-[#FF2E4C]">LUCKY</span>
             </button>
           </div>
 
@@ -1908,7 +1927,7 @@ function SpinListApp() {
                     justCreated: false,
                   })
                 }
-                className="h-9 px-3 rounded-xl bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="h-9 px-3 rounded-xl btn-3d-blue text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Share2 className="w-3.5 h-3.5" />
                 <span>Bagikan</span>
@@ -1928,13 +1947,13 @@ function SpinListApp() {
               <button
                 type="button"
                 onClick={() => void handleOpenOwnerPanel()}
-                className={`h-9 px-3 rounded-xl border text-xs sm:text-sm font-semibold text-[#F4F6FB] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`h-9 px-3 rounded-xl text-xs sm:text-sm font-semibold text-[#F4F6FB] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                   isOwnerUnlocked
-                    ? 'bg-[#DC2626]/20 hover:bg-[#DC2626]/30 border-[#EF4444]/70'
-                    : 'bg-[#121726] hover:bg-[#1A2135] border-[#EF4444]/40'
+                    ? 'btn-3d-red'
+                    : 'btn-3d-dark'
                 }`}
               >
-                <Crown className={`w-3.5 h-3.5 ${isOwnerUnlocked ? 'text-[#FCA5A5]' : 'text-[#F87171]'}`} />
+                <Crown className={`w-3.5 h-3.5 ${isOwnerUnlocked ? 'text-white' : 'text-[#F87171]'}`} />
                 <span>{isOwnerUnlocked ? 'Owner Aktif' : 'Owner'}</span>
               </button>
             )}
@@ -1948,7 +1967,7 @@ function SpinListApp() {
                     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
                   }
                 }}
-                className="hidden lg:inline-flex h-9 px-3 rounded-xl bg-[#121726] hover:bg-[#1A2135] border border-white/15 text-sm font-semibold text-[#F4F6FB] items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="hidden lg:inline-flex h-9 px-3 rounded-xl btn-3d-dark text-sm font-semibold text-[#F4F6FB] items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <MessageCircle className="w-4 h-4 text-[#60A5FA]" />
                 <span>Chat</span>
@@ -1964,7 +1983,7 @@ function SpinListApp() {
               <button
                 type="button"
                 onClick={() => setAdminModalOpen(true)}
-                className="hidden lg:inline-flex h-9 px-3.5 rounded-xl bg-[#121726] hover:bg-[#1A2135] border border-[#2563EB]/40 text-sm font-semibold text-[#F4F6FB] items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="hidden lg:inline-flex h-9 px-3.5 rounded-xl btn-3d-dark text-sm font-semibold text-[#F4F6FB] items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <ShieldCheck className={`w-4 h-4 ${isAdminUnlocked ? 'text-[#60A5FA]' : 'text-[#9AA6BF]'}`} />
                 <span>Admin</span>
@@ -1973,13 +1992,13 @@ function SpinListApp() {
           </div>
         </div>
         <div
-          className="h-[2px] w-full bg-gradient-to-r from-[#DC2626] via-[#2563EB] to-[#DC2626] opacity-80"
+          className="h-[2.5px] w-full header-neon-line opacity-90"
           aria-hidden="true"
         />
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full">
+      <main className="relative z-10 flex-1 w-full">
         {!activeRoomId ? (
           <LobbyView
             rooms={lobbyRooms}
@@ -1999,7 +2018,7 @@ function SpinListApp() {
           />
         ) : roomLoadError ? (
           <div className="min-h-[calc(100dvh-56px)] flex items-center justify-center p-6">
-            <div className="w-full max-w-md bg-[#121726] border border-white/10 rounded-3xl p-6 text-center space-y-5">
+            <div className="w-full max-w-md card-3d rounded-3xl p-6 text-center space-y-5">
               <div className="space-y-2">
                 <h1 className="font-display text-2xl font-bold text-[#F4F6FB]">Gagal memuat room</h1>
                 <p className="text-sm text-[#9AA6BF] leading-relaxed">
@@ -2010,7 +2029,7 @@ function SpinListApp() {
                 <button
                   type="button"
                   onClick={() => setRoomRetryKey((k) => k + 1)}
-                  className="w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#3B82F6] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full h-12 rounded-2xl btn-3d-blue text-white font-semibold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <RefreshCw className="w-4 h-4" />
                   <span>Coba Lagi</span>
@@ -2018,7 +2037,7 @@ function SpinListApp() {
                 <button
                   type="button"
                   onClick={handleBackToLobby}
-                  className="w-full h-11 rounded-2xl bg-[#1A2135] hover:bg-[#222B44] text-[#F4F6FB] font-medium text-sm cursor-pointer"
+                  className="w-full h-11 rounded-2xl btn-3d-dark text-[#F4F6FB] font-medium text-sm cursor-pointer"
                 >
                   Kembali ke Beranda
                 </button>
@@ -2027,7 +2046,7 @@ function SpinListApp() {
           </div>
         ) : roomNotFound ? (
           <div className="min-h-[calc(100dvh-56px)] flex items-center justify-center p-6">
-            <div className="w-full max-w-md bg-[#121726] border border-white/10 rounded-3xl p-6 text-center space-y-5">
+            <div className="w-full max-w-md card-3d rounded-3xl p-6 text-center space-y-5">
               <div className="space-y-2">
                 <h1 className="font-display text-2xl font-bold text-[#F4F6FB]">Room tidak ditemukan</h1>
                 <p className="text-sm text-[#9AA6BF]">
@@ -2037,7 +2056,7 @@ function SpinListApp() {
               <button
                 type="button"
                 onClick={handleBackToLobby}
-                className="w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#3B82F6] text-white font-semibold text-sm cursor-pointer"
+                className="w-full h-12 rounded-2xl btn-3d-blue text-white font-semibold text-sm cursor-pointer"
               >
                 Kembali ke Beranda
               </button>
@@ -2045,47 +2064,68 @@ function SpinListApp() {
           </div>
         ) : (
           <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-2.5 sm:pt-4 pb-24 lg:pb-10 space-y-3.5 sm:space-y-4">
-            {/* Active Room Title & Code Strip */}
+            {/* Active Room Title & Clickable Digital Code Strip */}
             {roomReady && room && (
-              <div className="space-y-1">
-                <p className="text-[11px] sm:text-xs font-medium text-[#F4F6FB] text-right leading-tight whitespace-nowrap">
+              <div className="space-y-1.5 animate-stage-in">
+                <p className="text-[13px] font-normal text-[#E8EAF0] text-right leading-[1.3] whitespace-nowrap">
                   web dibuat oleh faiz +3721 @istamina
                 </p>
-                <h1 className="font-display text-xl sm:text-2xl font-bold text-[#F4F6FB] tracking-tight break-words">
-                  <EmojiText text={room.title} size={22} />
+                <h1 className="font-bold text-[20px] text-[#E8EAF0] break-words leading-[1.3]">
+                  <EmojiText text={room.title} size={20} />
                 </h1>
-                <p className="text-xs sm:text-sm text-[#9AA6BF] whitespace-nowrap">
-                  Kode <span className="font-mono font-semibold text-[#60A5FA]">{effectiveRoomCode}</span>
-                  <span className="mx-2" aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums">
+                <div className="flex items-center gap-2 flex-wrap text-[12px] font-normal text-[#9AA0B0]">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await copyTextToClipboard(effectiveRoomCode);
+                      if (ok) {
+                        setCopiedRoomCode(true);
+                        showToast(`Kode ${effectiveRoomCode} disalin!`);
+                        window.setTimeout(() => setCopiedRoomCode(false), 2000);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg input-3d border-[#60A5FA]/35 text-[#60A5FA] hover:text-[#93C5FD] cursor-pointer active:scale-95 transition-transform"
+                    aria-label="Salin kode room"
+                  >
+                    <span className="font-mono tabular-nums font-normal text-[15px] leading-none">
+                      {effectiveRoomCode}
+                    </span>
+                    {copiedRoomCode ? (
+                      <Check className="w-3.5 h-3.5 text-[#4ADE80]" />
+                    ) : (
+                      <Copy className="w-3 h-3 opacity-85" />
+                    )}
+                  </button>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums text-[#E8EAF0]">
                     {participants.length}/{effectiveMaxParticipants} peserta
                   </span>
-                  <span className="mx-2" aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums">
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums text-[#FACC15]">
                     {effectiveTotalWinners} pemenang
                   </span>
-                </p>
+                </div>
               </div>
             )}
 
             {!roomReady ? (
               <div className="space-y-4">
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                  <div className="lg:col-span-7 h-[420px] rounded-3xl bg-[#121726] border border-white/10 animate-pulse" />
+                  <div className="lg:col-span-7 h-[420px] rounded-3xl card-3d animate-pulse" />
                   <div className="lg:col-span-5 space-y-4">
-                    <div className="h-28 rounded-2xl bg-[#121726] border border-white/10 animate-pulse" />
-                    <div className="h-64 rounded-2xl bg-[#121726] border border-white/10 animate-pulse" />
+                    <div className="h-28 rounded-2xl card-3d animate-pulse" />
+                    <div className="h-64 rounded-2xl card-3d animate-pulse" />
                   </div>
                 </div>
                 {roomSlowLoad && (
-                  <div className="max-w-md mx-auto bg-[#121726] border border-white/10 rounded-2xl p-4 text-center space-y-3">
+                  <div className="max-w-md mx-auto card-3d rounded-2xl p-4 text-center space-y-3">
                     <p className="text-xs sm:text-sm text-[#CBD5E1]">
                       Koneksi agak lambat di browser aplikasi ini. Coba muat ulang atau buka link lewat Chrome / Safari.
                     </p>
                     <button
                       type="button"
                       onClick={() => setRoomRetryKey((k) => k + 1)}
-                      className="h-10 px-4 rounded-xl bg-[#2563EB] hover:bg-[#3B82F6] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="h-10 px-4 rounded-xl btn-3d-blue text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
                       <span>Coba Lagi</span>
@@ -2098,7 +2138,7 @@ function SpinListApp() {
                 {/* WHEEL COLUMN */}
                 <section
                   className={`lg:col-span-7 flex flex-col items-center space-y-5 ${
-                    mobileTab === 'wheel' ? 'flex' : 'hidden lg:flex'
+                    mobileTab === 'wheel' ? 'flex animate-tab-in' : 'hidden lg:flex'
                   }`}
                   aria-label="Roda spin undian"
                 >
@@ -2119,7 +2159,7 @@ function SpinListApp() {
                     />
                   </div>
 
-                  <div className="w-full bg-[#121726] border border-white/10 rounded-3xl px-4 py-6 sm:p-8 flex flex-col items-center gap-6">
+                  <div className="w-full card-3d-hero rounded-3xl px-2.5 py-5 sm:p-7 flex flex-col items-center gap-5 overflow-hidden">
                     <SpinWheel
                       participants={participants}
                       rotationDeg={wheelRotation}
@@ -2129,27 +2169,27 @@ function SpinListApp() {
                       onSpinComplete={handleSpinComplete}
                     />
 
-                    <div className="w-full max-w-sm space-y-2.5 text-center">
+                    <div className="w-full max-w-sm px-2 space-y-2.5 text-center">
                       <button
                         type="button"
                         disabled={!isAdminUnlocked || isSpinning || participants.length === 0 || allWinnersDrawn}
                         onClick={() => void triggerSpin()}
-                        className="w-full h-15 rounded-2xl bg-[#DC2626] hover:bg-[#EF4444] active:bg-[#B91C1C] active:scale-[0.98] text-white font-display font-bold text-base sm:text-lg tracking-wide flex items-center justify-center gap-2.5 transition-all cursor-pointer shadow-[0_8px_28px_rgba(220,38,38,0.38)] disabled:opacity-45 disabled:shadow-none disabled:cursor-not-allowed"
+                        className="w-full h-14 rounded-2xl btn-3d-red text-white font-bold text-[16px] tracking-wide flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                       >
                         {!isAdminUnlocked && !isSpinning && !allWinnersDrawn ? (
                           <>
-                            <Lock className="w-5 h-5 shrink-0" />
+                            <Lock className="w-4 h-4 shrink-0" />
                             <span>KHUSUS PEMBUAT ROOM</span>
                           </>
                         ) : (
                           <>
-                            <Disc3 className={`w-6 h-6 shrink-0 ${isSpinning ? 'animate-spin' : ''}`} />
+                            <Disc3 className={`w-5 h-5 shrink-0 ${isSpinning ? 'animate-spin' : ''}`} />
                             <span>
                               {isSpinning
-                                ? 'MEMUTAR...'
+                                ? 'BERPUTAR...'
                                 : allWinnersDrawn
-                                  ? 'SEMUA PEMENANG TERPILIH'
-                                  : 'SPIN'}
+                                  ? 'SELESAI'
+                                  : 'SPIN!'}
                             </span>
                           </>
                         )}
@@ -2157,7 +2197,7 @@ function SpinListApp() {
 
                       {!isAdminUnlocked && !isSpinning ? (
                         <div className="space-y-1">
-                          <p className="text-xs text-[#9AA6BF]">
+                          <p className="text-[12px] font-normal text-[#9AA0B0]">
                             Hanya pembuat room yang bisa memutar roda.
                           </p>
                           <button
@@ -2169,61 +2209,142 @@ function SpinListApp() {
                                 setMobileTab('admin');
                               }
                             }}
-                            className="text-xs font-semibold text-[#60A5FA] hover:text-[#93C5FD] underline underline-offset-2 cursor-pointer"
+                            className="text-[12px] font-normal text-[#60A5FA] hover:text-[#93C5FD] underline underline-offset-2 cursor-pointer"
                           >
                             Pembuat room? Buka akses Admin
                           </button>
                         </div>
                       ) : participants.length === 0 ? (
-                        <p className="text-xs text-[#9AA6BF]">
+                        <p className="text-[12px] font-normal text-[#9AA0B0]">
                           Tambahkan minimal 1 peserta di Daftar untuk memutar roda.
                         </p>
                       ) : allWinnersDrawn && !isSpinning ? (
                         <div className="space-y-0.5">
-                          <p className="text-sm font-bold text-[#F87171]">
+                          <p className="text-[13px] font-normal text-[#F87171]">
                             {effectiveTotalWinners > 1
-                              ? `Semua ${effectiveTotalWinners} pemenang sudah terpilih!`
-                              : 'Pemenang sudah terpilih!'}
+                              ? `Semua ${effectiveTotalWinners} pemenang sudah terpilih.`
+                              : 'Pemenang sudah terpilih.'}
                           </p>
-                          <p className="text-xs text-[#9AA6BF]">
+                          <p className="text-[12px] font-normal text-[#9AA0B0]">
                             Reset putaran di menu Admin jika ingin spin ulang.
                           </p>
                         </div>
                       ) : !isSpinning && effectiveTotalWinners > 1 && effectiveDrawnCount > 0 ? (
                         <div className="space-y-0.5">
-                          <p className="text-sm font-bold text-[#60A5FA]">
+                          <p className="text-[13px] font-normal text-[#60A5FA]">
                             {remainingSpins}x spin lagi ya!
                           </p>
                           {room?.spinTargetName && (
-                            <p className="text-xs text-[#9AA6BF]">
-                              Terakhir: <span className="font-semibold text-[#F4F6FB]">{room.spinTargetName}</span>
+                            <p className="text-[12px] font-normal text-[#9AA0B0]">
+                              Terakhir:{' '}
+                              <span className="font-bold text-[#E8EAF0]">
+                                <EmojiText text={room.spinTargetName} size={13} />
+                              </span>
                             </p>
                           )}
                         </div>
                       ) : room?.spinTargetName && !isSpinning ? (
-                        <p className="text-sm text-[#9AA6BF]">
+                        <p className="text-[13px] font-normal text-[#9AA0B0]">
                           Pemenang terakhir:{' '}
-                          <span className="font-semibold text-[#F4F6FB]">{room.spinTargetName}</span>
+                          <span className="font-bold text-[#E8EAF0]">
+                            <EmojiText text={room.spinTargetName} size={14} />
+                          </span>
                         </p>
                       ) : (
-                        <p className="text-xs text-[#9AA6BF]">
+                        <p className="text-[12px] font-normal text-[#9AA0B0]">
                           Target {effectiveTotalWinners} pemenang · {participants.length} nama siap diundi.
                         </p>
                       )}
                     </div>
                   </div>
 
-                  {winners.length > 0 && (
-                    <div className="w-full bg-[#121726] border border-white/10 rounded-2xl px-5 py-4 space-y-2">
-                      <p className="text-xs font-medium text-[#60A5FA]">Pemenang sebelumnya</p>
-                      <p className="text-sm text-[#F4F6FB] leading-relaxed">
-                        {winners.slice(0, 8).map((w, idx) => (
-                          <span key={w.id}>
-                            {idx > 0 && ' · '}
-                            #{w.round} <EmojiText text={w.name} size={15} />
+                  {winnersSorted.length > 0 && (
+                    <div className="w-full card-3d-hero rounded-3xl overflow-hidden animate-stage-in">
+                      <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-white/10">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-7 h-7 rounded-lg icon-box-3d-gold flex items-center justify-center shrink-0">
+                            <Trophy3D size={19} variant="gold" />
                           </span>
-                        ))}
-                      </p>
+                          <h2 className="text-[16px] font-normal text-[#E8EAF0] leading-[1.5] truncate">
+                            Pemenang
+                          </h2>
+                        </div>
+                        <span className="font-mono tabular-nums text-[12px] font-normal text-[#9AA0B0] shrink-0">
+                          {winnersSorted.length}/{effectiveTotalWinners} slot
+                        </span>
+                      </div>
+
+                      <ol className="p-3 space-y-2 max-h-[420px] overflow-y-auto custom-scroll">
+                        {Array.from({ length: winnerSlotsCount }, (_, idx) => {
+                          const rank = idx + 1;
+                          const winnerEntry = winnersSorted[idx];
+                          const isTopGold = winnerEntry && rank === 1;
+                          const isSilver = winnerEntry && rank === 2;
+                          const isBronze = winnerEntry && rank === 3;
+                          const cardClass = isTopGold
+                            ? 'bg-gradient-to-r from-[#FACC15]/18 via-[#D97706]/10 to-[#141828] border-[#FDE047]/55'
+                            : isSilver
+                              ? 'bg-gradient-to-r from-[#CBD5E1]/15 via-[#64748B]/10 to-[#141828] border-[#E2E8F0]/40'
+                              : isBronze
+                                ? 'bg-gradient-to-r from-[#FB923C]/15 via-[#B45309]/10 to-[#141828] border-[#FDBA74]/38'
+                                : winnerEntry
+                                  ? 'bg-[#12182A] border-white/12'
+                                  : 'bg-white/[0.02] border-dashed border-white/12 opacity-60';
+                          const rankColor =
+                            rank === 1
+                              ? 'text-[#FEF08A]'
+                              : rank === 2
+                                ? 'text-[#E2E8F0]'
+                                : rank === 3
+                                  ? 'text-[#FDBA74]'
+                                  : 'text-[#60A5FA]';
+
+                          return (
+                            <li
+                              key={winnerEntry ? winnerEntry.id : `slot-${rank}`}
+                              className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl border ${cardClass}`}
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <span className="w-9 h-9 rounded-xl pill-3d flex items-center justify-center shrink-0">
+                                  {rank === 1 ? (
+                                    <Trophy3D size={24} variant="gold" />
+                                  ) : rank === 2 ? (
+                                    <Trophy3D size={22} variant="silver" />
+                                  ) : rank === 3 ? (
+                                    <Trophy3D size={20} variant="bronze" />
+                                  ) : (
+                                    <span className="font-mono font-normal text-[12px] text-[#60A5FA]">
+                                      #{rank}
+                                    </span>
+                                  )}
+                                </span>
+                                <div className="min-w-0">
+                                  <p className={`text-[12px] font-normal leading-tight ${rankColor}`}>
+                                    Juara {rank}
+                                  </p>
+                                  {winnerEntry ? (
+                                    <p className="text-[14px] font-bold text-[#E8EAF0] truncate leading-[1.5]">
+                                      <EmojiText text={winnerEntry.name} size={15} />
+                                    </p>
+                                  ) : (
+                                    <p className="text-[12px] font-normal text-[#9AA0B0]">
+                                      Menunggu hasil spin...
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+
+                              <span
+                                className={`font-mono tabular-nums text-[12px] font-normal shrink-0 ${
+                                  winnerEntry ? rankColor : 'text-[#9AA0B0]'
+                                }`}
+                              >
+                                #{rank}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ol>
                     </div>
                   )}
                 </section>
@@ -2231,7 +2352,7 @@ function SpinListApp() {
                 {/* TIMER + JOIN + LIST COLUMN */}
                 <section
                   className={`lg:col-span-5 space-y-4 ${
-                    mobileTab === 'list' ? 'block' : 'hidden lg:block'
+                    mobileTab === 'list' ? 'block animate-tab-in' : 'hidden lg:block'
                   }`}
                   aria-label="Timer dan daftar peserta"
                 >
@@ -2270,7 +2391,7 @@ function SpinListApp() {
 
                 {/* MOBILE CHAT TAB */}
                 <section
-                  className={`lg:hidden ${mobileTab === 'chat' ? 'block' : 'hidden'}`}
+                  className={`lg:hidden ${mobileTab === 'chat' ? 'block animate-tab-in' : 'hidden'}`}
                   aria-label="Chat room"
                 >
                   <RoomChat
@@ -2293,7 +2414,7 @@ function SpinListApp() {
 
                 {/* MOBILE ADMIN TAB */}
                 <section
-                  className={`lg:hidden ${mobileTab === 'admin' ? 'block' : 'hidden'}`}
+                  className={`lg:hidden ${mobileTab === 'admin' ? 'block animate-tab-in' : 'hidden'}`}
                   aria-label="Panel admin"
                 >
                   {room && (
@@ -2352,35 +2473,39 @@ function SpinListApp() {
         )}
       </main>
 
-      {/* Mobile Bottom Tab Bar (only inside an active room) */}
+      {/* Solid Floating Mobile Bottom Dock (Daftar blue, Roda Spin red, Chat blue, Admin gold) */}
       {activeRoomId && room && !roomNotFound && (
         <nav
           aria-label="Navigasi utama"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#0B0E17]/95 backdrop-blur-md border-t border-white/10 pb-safe"
+          className="lg:hidden fixed bottom-2.5 left-3 right-3 z-30 max-w-md mx-auto rounded-2xl nav-3d-dock px-1.5 py-1.5"
         >
-          <div className="grid grid-cols-4 h-14 max-w-md mx-auto">
+          <div className="grid grid-cols-4 gap-1 h-12">
             <button
               type="button"
               onClick={() => setMobileTab('list')}
-              className={`flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                mobileTab === 'list' ? 'text-[#60A5FA]' : 'text-[#9AA6BF]'
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl cursor-pointer ${
+                mobileTab === 'list'
+                  ? 'text-[#60A5FA] bg-[#2563EB]/25 border border-[#60A5FA]/45'
+                  : 'text-[#9AA0B0] border border-transparent hover:bg-white/6'
               }`}
             >
-              <Users className="w-5 h-5" />
-              <span className="text-[11px] font-semibold whitespace-nowrap">
-                Daftar ({participants.length})
+              <Users className="w-4 h-4" />
+              <span className="text-[12px] font-normal whitespace-nowrap leading-none">
+                Daftar
               </span>
             </button>
 
             <button
               type="button"
               onClick={() => setMobileTab('wheel')}
-              className={`flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                mobileTab === 'wheel' ? 'text-[#F87171]' : 'text-[#9AA6BF]'
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl cursor-pointer ${
+                mobileTab === 'wheel'
+                  ? 'text-[#FF99AA] bg-[#FF2E4C]/25 border border-[#FF2E4C]/50'
+                  : 'text-[#9AA0B0] border border-transparent hover:bg-white/6'
               }`}
             >
-              <Disc3 className={`w-5 h-5 ${isSpinning ? 'animate-spin' : ''}`} />
-              <span className="text-[11px] font-semibold whitespace-nowrap">Roda Spin</span>
+              <Disc3 className={`w-4 h-4 ${isSpinning ? 'animate-spin' : ''}`} />
+              <span className="text-[12px] font-normal whitespace-nowrap leading-none">Spin</span>
             </button>
 
             <button
@@ -2389,30 +2514,34 @@ function SpinListApp() {
                 setMobileTab('chat');
                 setUnreadChatCount(0);
               }}
-              className={`relative flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                mobileTab === 'chat' ? 'text-[#60A5FA]' : 'text-[#9AA6BF]'
+              className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl cursor-pointer ${
+                mobileTab === 'chat'
+                  ? 'text-[#60A5FA] bg-[#2563EB]/25 border border-[#60A5FA]/45'
+                  : 'text-[#9AA0B0] border border-transparent hover:bg-white/6'
               }`}
             >
               <span className="relative">
-                <MessageCircle className="w-5 h-5" />
+                <MessageCircle className="w-4 h-4" />
                 {unreadChatCount > 0 && mobileTab !== 'chat' && (
-                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-bold flex items-center justify-center leading-none font-mono">
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#FF2E4C] text-white text-[10px] font-bold flex items-center justify-center leading-none font-mono">
                     {unreadChatCount > 99 ? '99+' : unreadChatCount}
                   </span>
                 )}
               </span>
-              <span className="text-[11px] font-semibold whitespace-nowrap">Chat</span>
+              <span className="text-[12px] font-normal whitespace-nowrap leading-none">Chat</span>
             </button>
 
             <button
               type="button"
               onClick={() => setMobileTab('admin')}
-              className={`flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                mobileTab === 'admin' ? 'text-[#60A5FA]' : 'text-[#9AA6BF]'
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl cursor-pointer ${
+                mobileTab === 'admin'
+                  ? 'text-[#FDE047] bg-[#F59E0B]/22 border border-[#FACC15]/50'
+                  : 'text-[#9AA0B0] border border-transparent hover:bg-white/6'
               }`}
             >
-              <ShieldCheck className="w-5 h-5" />
-              <span className="text-[11px] font-semibold whitespace-nowrap">Admin</span>
+              <ShieldCheck className="w-4 h-4" />
+              <span className="text-[12px] font-normal whitespace-nowrap leading-none">Admin</span>
             </button>
           </div>
         </nav>
@@ -2421,7 +2550,7 @@ function SpinListApp() {
       {/* Desktop Admin Modal */}
       {adminModalOpen && activeRoomId && room && (
         <div
-          className="hidden lg:flex fixed inset-0 z-40 items-center justify-center p-6 bg-black/70 backdrop-blur-sm"
+          className="hidden lg:flex fixed inset-0 z-40 items-center justify-center p-6 modal-glass-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="Panel Admin"

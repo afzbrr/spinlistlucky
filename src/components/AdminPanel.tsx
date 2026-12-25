@@ -181,14 +181,14 @@ export function AdminPanel({
 
   if (!isUnlocked) {
     return (
-      <div className="bg-[#121726] border border-white/10 rounded-3xl p-5 sm:p-6 space-y-5">
+      <div className="card-3d-hero rounded-3xl p-5 sm:p-6 space-y-5">
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-[#60A5FA]">
-              <Lock className="w-5 h-5" />
-              <h2 className="text-lg font-bold text-[#F4F6FB]">Akses Admin</h2>
+              <Lock className="w-4 h-4" />
+              <h2 className="text-[16px] font-normal text-[#E8EAF0]">Akses Admin</h2>
             </div>
-            <p className="text-sm text-[#9AA6BF]">
+            <p className="text-[13px] font-normal text-[#9AA0B0] leading-[1.5]">
               Masukkan PIN sederhana untuk reset daftar, timer, dan pengaturan room.
             </p>
           </div>
@@ -217,7 +217,7 @@ export function AdminPanel({
             placeholder="Masukkan PIN"
             autoComplete="off"
             aria-label="PIN Admin"
-            className="w-full h-14 px-4 rounded-2xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] placeholder:text-[#6E7B96] text-center font-mono tracking-[0.35em] text-xl focus:outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#2563EB]/30"
+            className="w-full h-14 px-4 rounded-2xl input-3d text-[#F4F6FB] placeholder:text-[#6E7B96] text-center font-mono tracking-[0.35em] text-xl focus:outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#2563EB]/30"
           />
 
           {pinError && (
@@ -229,7 +229,7 @@ export function AdminPanel({
           <button
             type="submit"
             disabled={verifying || !pinInput.trim()}
-            className="w-full h-13 rounded-2xl bg-[#2563EB] hover:bg-[#3B82F6] active:bg-[#1D4ED8] text-white font-bold text-base flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-45"
+            className="w-full h-13 rounded-2xl btn-3d-blue shimmer-btn text-white font-bold text-base flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45"
           >
             <KeyRound className="w-5 h-5" />
             <span>{verifying ? 'Memeriksa...' : 'Buka Admin'}</span>
@@ -240,22 +240,22 @@ export function AdminPanel({
   }
 
   return (
-    <div className="bg-[#121726] border border-white/10 rounded-3xl p-5 sm:p-6 space-y-6">
+    <div className="card-3d-hero rounded-3xl p-5 sm:p-6 space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between gap-3 pb-4 border-b border-white/8">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-[#60A5FA] shrink-0" />
-            <h2 className="text-lg font-bold text-[#F4F6FB] truncate">Kontrol Admin</h2>
+            <ShieldCheck className="w-4 h-4 text-[#60A5FA] shrink-0" />
+            <h2 className="text-[16px] font-normal text-[#E8EAF0] truncate">Kontrol Admin</h2>
           </div>
-          <p className="text-xs text-[#9AA6BF] font-mono mt-0.5">Kode: {roomCode}</p>
+          <p className="text-[12px] font-normal text-[#9AA0B0] font-mono mt-0.5">Kode: {roomCode}</p>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={onLock}
-            className="h-10 px-3.5 rounded-xl bg-[#1A2135] hover:bg-[#222B44] text-xs font-semibold text-[#F4F6FB] flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            className="h-10 px-3.5 rounded-xl btn-3d-dark text-xs font-semibold text-[#F4F6FB] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Lock className="w-3.5 h-3.5" />
             <span>Kunci</span>
@@ -287,7 +287,7 @@ export function AdminPanel({
                 setEditTitle(e.target.value);
                 setSettingsError(null);
               }}
-              className="w-full h-11 px-3.5 rounded-xl bg-[#0B0E17] border border-white/12 text-sm text-[#F4F6FB] focus:outline-none focus:border-[#3B82F6]"
+              className="w-full h-11 px-3.5 rounded-xl input-3d text-sm text-[#F4F6FB] focus:outline-none focus:border-[#3B82F6]"
             />
           </label>
 
@@ -303,7 +303,7 @@ export function AdminPanel({
                   setSettingsError(null);
                 }}
                 placeholder="50"
-                className="w-full h-11 px-3 rounded-xl bg-[#0B0E17] border border-white/12 text-sm font-mono tabular-nums text-center text-[#F4F6FB] focus:outline-none focus:border-[#3B82F6]"
+                className="w-full h-11 px-3 rounded-xl input-3d text-sm font-mono tabular-nums text-center text-[#F4F6FB] focus:outline-none focus:border-[#3B82F6]"
               />
             </label>
 
@@ -318,7 +318,7 @@ export function AdminPanel({
                   setSettingsError(null);
                 }}
                 placeholder="1"
-                className="w-full h-11 px-3 rounded-xl bg-[#0B0E17] border border-white/12 text-sm font-mono tabular-nums text-center text-[#F4F6FB] focus:outline-none focus:border-[#EF4444]"
+                className="w-full h-11 px-3 rounded-xl input-3d text-sm font-mono tabular-nums text-center text-[#F4F6FB] focus:outline-none focus:border-[#EF4444]"
               />
             </label>
           </div>
@@ -332,7 +332,7 @@ export function AdminPanel({
               type="button"
               disabled={busy}
               onClick={() => void handleSaveSettings()}
-              className="flex-1 h-11 px-4 rounded-xl bg-[#2563EB] hover:bg-[#3B82F6] text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
+              className="flex-1 h-11 px-4 rounded-xl btn-3d-blue text-white text-sm font-semibold cursor-pointer disabled:opacity-40 whitespace-nowrap"
             >
               Simpan Pengaturan
             </button>
@@ -341,7 +341,7 @@ export function AdminPanel({
                 type="button"
                 disabled={busy}
                 onClick={() => void onResetDrawnCount()}
-                className="h-11 px-3.5 rounded-xl bg-[#1A2135] hover:bg-[#222B44] text-xs font-semibold text-[#F4F6FB] transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                className="h-11 px-3.5 rounded-xl btn-3d-dark text-xs font-semibold text-[#F4F6FB] cursor-pointer disabled:opacity-40 whitespace-nowrap"
               >
                 Reset Putaran
               </button>
@@ -371,10 +371,10 @@ export function AdminPanel({
                   setMinutesInput(String(Math.floor(preset.seconds / 60)));
                   setSecondsInput(String(preset.seconds % 60));
                 }}
-                className={`h-11 rounded-xl font-mono tabular-nums text-sm font-semibold transition-colors cursor-pointer ${
+                className={`h-11 rounded-xl font-mono tabular-nums text-sm font-semibold cursor-pointer ${
                   active
-                    ? 'bg-[#2563EB] text-white'
-                    : 'bg-[#0B0E17] text-[#F4F6FB] border border-white/10 hover:border-[#3B82F6]/60'
+                    ? 'btn-3d-blue text-white'
+                    : 'btn-3d-dark text-[#F4F6FB]'
                 }`}
               >
                 {preset.label}
@@ -392,7 +392,7 @@ export function AdminPanel({
               value={minutesInput}
               onChange={(e) => setMinutesInput(onlyDigits(e.target.value, 3))}
               placeholder="0"
-              className="w-full h-11 px-3 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] font-mono tabular-nums text-center text-base focus:outline-none focus:border-[#3B82F6]"
+              className="w-full h-11 px-3 rounded-xl input-3d text-[#F4F6FB] font-mono tabular-nums text-center text-base focus:outline-none focus:border-[#3B82F6]"
             />
           </label>
           <label className="space-y-1">
@@ -403,7 +403,7 @@ export function AdminPanel({
               value={secondsInput}
               onChange={(e) => setSecondsInput(onlyDigits(e.target.value, 2))}
               placeholder="0"
-              className="w-full h-11 px-3 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] font-mono tabular-nums text-center text-base focus:outline-none focus:border-[#3B82F6]"
+              className="w-full h-11 px-3 rounded-xl input-3d text-[#F4F6FB] font-mono tabular-nums text-center text-base focus:outline-none focus:border-[#3B82F6]"
             />
           </label>
         </div>
@@ -413,7 +413,7 @@ export function AdminPanel({
             type="button"
             disabled={busy}
             onClick={() => onStartTimer(selectedTotalSeconds)}
-            className="h-12 px-4 rounded-2xl bg-[#2563EB] hover:bg-[#3B82F6] active:bg-[#1D4ED8] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
+            className="h-12 px-4 rounded-2xl btn-3d-blue shimmer-btn text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 whitespace-nowrap"
           >
             <Play className="w-4 h-4 fill-current shrink-0" />
             <span>{status === 'running' ? 'Ulangi Timer' : 'Mulai Timer'}</span>
@@ -424,7 +424,7 @@ export function AdminPanel({
               type="button"
               disabled={busy}
               onClick={onStopTimer}
-              className="h-12 px-4 rounded-2xl bg-[#EF4444]/18 hover:bg-[#EF4444]/28 text-[#FCA5A5] font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
+              className="h-12 px-4 rounded-2xl btn-3d-red text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 whitespace-nowrap"
             >
               <Square className="w-4 h-4 fill-current shrink-0" />
               <span>Tutup Sekarang</span>
@@ -434,7 +434,7 @@ export function AdminPanel({
               type="button"
               disabled={busy}
               onClick={() => onResetTimer(selectedTotalSeconds)}
-              className="h-12 px-4 rounded-2xl bg-[#1A2135] hover:bg-[#222B44] text-[#F4F6FB] font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap"
+              className="h-12 px-4 rounded-2xl btn-3d-dark text-[#F4F6FB] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 whitespace-nowrap"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
               <span>Reset Timer</span>
@@ -484,7 +484,7 @@ export function AdminPanel({
                 type="button"
                 disabled={busy}
                 onClick={() => setConfirmResetList(false)}
-                className="h-11 rounded-xl bg-[#1A2135] text-[#F4F6FB] text-sm font-medium cursor-pointer"
+                className="h-11 rounded-xl btn-3d-dark text-[#F4F6FB] text-sm font-medium cursor-pointer"
               >
                 Batal
               </button>
@@ -495,7 +495,7 @@ export function AdminPanel({
                   await onResetList();
                   setConfirmResetList(false);
                 }}
-                className="h-11 rounded-xl bg-[#DC2626] hover:bg-[#EF4444] text-white text-sm font-bold cursor-pointer disabled:opacity-50"
+                className="h-11 rounded-xl btn-3d-red text-white text-sm font-bold cursor-pointer disabled:opacity-50"
               >
                 Ya, Hapus
               </button>
@@ -582,12 +582,12 @@ export function AdminPanel({
             maxLength={12}
             placeholder="PIN baru (4–12 digit)"
             aria-label="PIN baru"
-            className="flex-1 min-w-0 h-11 px-3.5 rounded-xl bg-[#0B0E17] border border-white/12 text-sm font-mono text-[#F4F6FB] placeholder:text-[#6E7B96] focus:outline-none focus:border-[#3B82F6]"
+            className="flex-1 min-w-0 h-11 px-3.5 rounded-xl input-3d text-sm font-mono text-[#F4F6FB] placeholder:text-[#6E7B96] focus:outline-none focus:border-[#3B82F6]"
           />
           <button
             type="submit"
             disabled={busy || !newPin.trim()}
-            className="h-11 px-4 rounded-xl bg-[#2563EB] hover:bg-[#3B82F6] text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap shrink-0"
+            className="h-11 px-4 rounded-xl btn-3d-blue text-sm font-semibold text-white cursor-pointer disabled:opacity-40 whitespace-nowrap shrink-0"
           >
             Simpan
           </button>

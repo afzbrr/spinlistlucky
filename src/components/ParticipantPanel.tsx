@@ -3,6 +3,7 @@ import { CheckCircle2, Lock, Search, Trash2, UserPlus, Users } from 'lucide-reac
 import { MAX_NAME_LENGTH, type ParticipantData } from '../types';
 import { formatTimeHHMMSS } from '../utils/helpers';
 import { EmojiText } from './AppleEmoji';
+import { MiniWheelEmblem } from './MiniWheelEmblem';
 
 interface ParticipantPanelProps {
   participants: ParticipantData[];
@@ -38,35 +39,43 @@ const ParticipantRow = memo(function ParticipantRow({
   isAdminUnlocked,
   onRemoveParticipant,
 }: ParticipantRowProps) {
-  const numColor = order % 2 === 1 ? 'text-[#F87171]' : 'text-[#60A5FA]';
+  const badgeClass =
+    order % 3 === 1
+      ? 'icon-box-3d-red text-white'
+      : order % 3 === 2
+        ? 'icon-box-3d-blue text-white'
+        : 'icon-box-3d-gold text-[#451A03]';
 
   return (
     <li
-      className={`flex items-center justify-between gap-3 px-4 sm:px-5 min-h-[54px] transition-colors ${
-        isRecent ? 'bg-[#2563EB]/16' : 'hover:bg-white/[0.025]'
+      className={`animate-row-pop flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl border transition-colors ${
+        isRecent
+          ? 'bg-[#2563EB]/22 border-[#60A5FA]/50'
+          : 'bg-[#0C1428]/78 border-white/10 hover:border-white/22'
       }`}
     >
-      <p className="text-[15px] text-[#F4F6FB] leading-snug min-w-0 truncate py-2.5">
-        <span className={`font-mono tabular-nums font-semibold mr-1.5 ${numColor}`}>
-          {order}.
+      <div className="flex items-center gap-3 min-w-0">
+        <span
+          className={`w-7 h-7 rounded-full font-mono tabular-nums text-[12px] font-normal flex items-center justify-center shrink-0 ${badgeClass}`}
+        >
+          {order}
         </span>
-        <span className="font-medium">
-          <EmojiText text={participant.name} size={17} />
-        </span>
-        <span className="text-[#6E7B96] mx-2" aria-hidden="true">
-          -
-        </span>
-        <span className="font-mono tabular-nums text-xs sm:text-sm text-[#9AA6BF]">
-          {timeText}
-        </span>
-      </p>
+        <div className="min-w-0">
+          <p className="text-[14px] font-bold text-[#E8EAF0] leading-[1.5] truncate">
+            <EmojiText text={participant.name} size={15} />
+          </p>
+          <p className="font-mono tabular-nums text-[12px] font-normal text-[#9AA0B0] leading-none">
+            {timeText}
+          </p>
+        </div>
+      </div>
 
       {isAdminUnlocked && (
         <button
           type="button"
           onClick={() => onRemoveParticipant(participant)}
           aria-label={`Hapus ${participant.name}`}
-          className="w-11 h-11 -mr-2 rounded-xl flex items-center justify-center text-[#9AA6BF] hover:text-[#F87171] hover:bg-[#EF4444]/15 transition-colors shrink-0 cursor-pointer"
+          className="w-9 h-9 rounded-xl flex items-center justify-center text-[#9AA0B0] hover:text-[#FF657B] hover:bg-[#EF4444]/16 transition-colors shrink-0 cursor-pointer"
         >
           <Trash2 className="w-4 h-4" />
         </button>
@@ -103,6 +112,8 @@ export const ParticipantPanel = memo(function ParticipantPanel({
     }
   };
 
+  const hasName = Boolean(nameInput.trim());
+
   const formattedRows = useMemo(() => {
     return participants.map((participant, index) => {
       const dateObj = participant.joinedAt
@@ -125,41 +136,42 @@ export const ParticipantPanel = memo(function ParticipantPanel({
 
   return (
     <div className="space-y-4">
-      {/* Join Form */}
-      <div className="bg-[#121726] border border-white/10 rounded-2xl p-4 sm:p-5">
+      {/* Join Form Card */}
+      <div className="card-3d-hero rounded-3xl p-4 sm:p-5">
         {myJoinedEntry ? (
-          <div className="flex flex-col items-center justify-center py-5 text-center space-y-2">
-            <div className="w-11 h-11 rounded-2xl bg-[#2563EB]/20 text-[#60A5FA] flex items-center justify-center">
+          <div className="flex flex-col items-center justify-center py-3 text-center space-y-2">
+            <div className="w-10 h-10 rounded-xl icon-box-3d-blue text-white flex items-center justify-center">
               <CheckCircle2 className="w-5 h-5" />
             </div>
-            <p className="text-base font-semibold text-[#F4F6FB]">
-              Kamu sudah terdaftar
-            </p>
-            <p className="text-sm text-[#9AA6BF]">
+            <p className="text-[14px] font-bold text-[#E8EAF0]">Kamu sudah terdaftar</p>
+            <p className="text-[13px] font-normal text-[#9AA0B0] leading-[1.5]">
               Terdaftar sebagai{' '}
-              <span className="font-semibold text-[#F4F6FB]">
-                <EmojiText text={myJoinedEntry.name} size={16} />
+              <span className="font-bold text-[#60A5FA]">
+                <EmojiText text={myJoinedEntry.name} size={15} />
               </span>
               . 1 orang hanya bisa memasukkan 1 nama.
             </p>
           </div>
         ) : isClosed || isFull ? (
-          <div className="flex flex-col items-center justify-center py-5 text-center space-y-2">
-            <div className="w-11 h-11 rounded-2xl bg-[#EF4444]/18 text-[#F87171] flex items-center justify-center">
+          <div className="flex flex-col items-center justify-center py-3 text-center space-y-2">
+            <div className="w-10 h-10 rounded-xl icon-box-3d-red text-white flex items-center justify-center">
               <Lock className="w-5 h-5" />
             </div>
-            <p className="text-base font-semibold text-[#F4F6FB]">
+            <p className="text-[14px] font-bold text-[#E8EAF0]">
               {isFull && !isClosed ? 'Kuota peserta sudah penuh' : 'Pendaftaran ditutup'}
             </p>
-            <p className="text-sm text-[#9AA6BF]">
+            <p className="text-[13px] font-normal text-[#9AA0B0] leading-[1.5]">
               {isFull && !isClosed
                 ? `Daftar sudah mencapai batas maksimal ${participants.length}/${maxParticipants} peserta.`
                 : 'Waktu sudah habis. Nama baru tidak bisa masuk ke daftar.'}
             </p>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-3" noValidate>
-            <label htmlFor="participant-name" className="block text-sm font-semibold text-[#F4F6FB]">
+          <form onSubmit={handleSubmit} className="space-y-2.5" noValidate>
+            <label
+              htmlFor="participant-name"
+              className="block text-[13px] font-normal text-[#E8EAF0] leading-[1.5]"
+            >
               Masukkan namamu
             </label>
             <div className="flex flex-col sm:flex-row gap-2.5">
@@ -175,25 +187,29 @@ export const ParticipantPanel = memo(function ParticipantPanel({
                 placeholder="Contoh: Budi"
                 autoComplete="name"
                 disabled={submitting}
-                className="w-full sm:flex-1 sm:min-w-0 h-13 shrink-0 px-4 rounded-2xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] placeholder:text-[#6E7B96] text-base focus:outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#2563EB]/30 transition-colors disabled:opacity-50"
+                className="w-full sm:flex-1 sm:min-w-0 h-12 shrink-0 px-4 rounded-xl input-3d text-[#E8EAF0] placeholder:text-[#6E7588] text-[14px] focus:outline-none disabled:opacity-50"
               />
               <button
                 type="submit"
-                disabled={submitting || !nameInput.trim()}
-                className="h-13 px-6 rounded-2xl bg-[#2563EB] hover:bg-[#3B82F6] active:bg-[#1D4ED8] text-white font-bold text-base flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                disabled={submitting || !hasName}
+                className={`h-12 px-5 rounded-xl text-[16px] font-bold flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed ${
+                  hasName
+                    ? 'btn-3d-blue text-white'
+                    : 'btn-3d-dark text-[#6E7588] opacity-65'
+                }`}
               >
-                <UserPlus className="w-5 h-5 shrink-0" />
-                <span>{submitting ? 'Menyimpan...' : 'Masuk List'}</span>
+                <UserPlus className="w-4 h-4 shrink-0" />
+                <span>{submitting ? 'Proses...' : 'Masuk List'}</span>
               </button>
             </div>
 
             {errorMsg && (
-              <p role="alert" className="text-sm font-medium text-[#FCA5A5] pt-0.5">
+              <p role="alert" className="text-[13px] font-normal text-[#FCA5A5] leading-[1.5]">
                 {errorMsg}
               </p>
             )}
             {successMsg && !errorMsg && (
-              <p role="status" className="text-sm font-medium text-[#60A5FA] pt-0.5">
+              <p role="status" className="text-[13px] font-normal text-[#4ADE80] leading-[1.5]">
                 {successMsg}
               </p>
             )}
@@ -202,53 +218,60 @@ export const ParticipantPanel = memo(function ParticipantPanel({
       </div>
 
       {/* Realtime Participant List */}
-      <div className="bg-[#121726] border border-white/10 rounded-2xl overflow-hidden">
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-white/8">
-          <div className="flex items-center gap-2 min-w-0">
-            <Users className="w-4 h-4 text-[#60A5FA] shrink-0" />
-            <h2 className="text-base font-semibold text-[#F4F6FB] truncate">Daftar Peserta</h2>
+      <div className="card-3d rounded-3xl overflow-hidden">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-white/10">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-7 h-7 rounded-lg icon-box-3d-blue flex items-center justify-center text-white shrink-0">
+              <Users className="w-4 h-4" />
+            </span>
+            <h2 className="text-[16px] font-normal text-[#E8EAF0] leading-[1.5] truncate">
+              Daftar Peserta
+            </h2>
           </div>
-          <span className="font-mono tabular-nums text-sm text-[#9AA6BF] shrink-0">
+          <span className="font-mono tabular-nums text-[12px] font-normal text-[#9AA0B0] shrink-0">
             {participants.length}/{maxParticipants}
           </span>
         </div>
 
         {participants.length > 10 && (
-          <div className="px-4 sm:px-5 pt-3 pb-2 border-b border-white/6">
+          <div className="px-4 sm:px-5 pt-3 pb-2 border-b border-white/8">
             <div className="relative">
-              <Search className="w-4 h-4 text-[#6E7B96] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#9AA0B0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari nama peserta..."
                 aria-label="Cari nama peserta"
-                className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#0B0E17] border border-white/10 text-sm text-[#F4F6FB] placeholder:text-[#6E7B96] focus:outline-none focus:border-[#3B82F6]/80"
+                className="w-full h-10 pl-10 pr-4 rounded-xl input-3d text-[13px] text-[#E8EAF0] placeholder:text-[#6E7588] focus:outline-none"
               />
             </div>
           </div>
         )}
 
-        <div className="max-h-[420px] lg:max-h-[470px] overflow-y-auto custom-scroll">
+        <div className="max-h-[420px] lg:max-h-[470px] overflow-y-auto custom-scroll p-3">
           {loading ? (
-            <div className="p-6 space-y-3">
+            <div className="space-y-2 p-1">
               {[1, 2, 3].map((row) => (
-                <div key={row} className="h-10 rounded-xl bg-white/5 animate-pulse" />
+                <div key={row} className="h-12 rounded-2xl bg-white/5" />
               ))}
             </div>
           ) : participants.length === 0 ? (
-            <div className="px-5 py-12 text-center space-y-1.5">
-              <p className="text-sm font-medium text-[#F4F6FB]">Belum ada peserta</p>
-              <p className="text-xs text-[#9AA6BF]">
-                Jadilah yang pertama masuk ke daftar di atas.
-              </p>
+            <div className="px-4 py-8 text-center space-y-2.5">
+              <MiniWheelEmblem size={76} dimmed />
+              <div className="space-y-1">
+                <p className="text-[13px] font-normal text-[#E8EAF0]">Belum ada peserta</p>
+                <p className="text-[12px] font-normal text-[#9AA0B0] leading-[1.5]">
+                  Jadilah yang pertama masuk ke daftar di atas.
+                </p>
+              </div>
             </div>
           ) : visibleParticipants.length === 0 ? (
-            <div className="px-5 py-10 text-center text-sm text-[#9AA6BF]">
+            <div className="px-5 py-8 text-center text-[13px] font-normal text-[#9AA0B0]">
               Tidak ada nama yang cocok dengan &ldquo;{searchQuery}&rdquo;.
             </div>
           ) : (
-            <ul className="divide-y divide-white/6" aria-label="Daftar peserta SPIN LIST LUCKY">
+            <ul className="space-y-2" aria-label="Daftar peserta SPIN LIST LUCKY">
               {visibleParticipants.map(({ participant, order, timeText }) => (
                 <ParticipantRow
                   key={participant.id}

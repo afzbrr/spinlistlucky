@@ -42,6 +42,23 @@ interface RoomChatProps {
 
 const QUICK_REACTIONS: ChatReactionKey[] = ['heart', 'fire', 'laugh', 'thumbsup', 'clap', 'party'];
 
+const SENDER_NAME_COLORS = [
+  'text-[#60A5FA]',
+  'text-[#FDE047]',
+  'text-[#FB923C]',
+  'text-[#4ADE80]',
+  'text-[#FF657B]',
+  'text-[#38BDF8]',
+];
+
+function getSenderColorClass(name: string): string {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = (hash * 31 + name.charCodeAt(i)) | 0;
+  }
+  return SENDER_NAME_COLORS[Math.abs(hash) % SENDER_NAME_COLORS.length];
+}
+
 function formatChatTime(msg: ChatMessageData): string {
   const date = msg.createdAt ? msg.createdAt.toDate() : new Date(msg.createdAtMs);
   if (Number.isNaN(date.getTime())) return '';
@@ -127,27 +144,27 @@ const ChatBubble = memo(function ChatBubble({
               onOpenMenu(isMenuOpen ? null : msg.id);
             }
           }}
-          className={`w-full rounded-2xl px-3.5 py-2.5 cursor-pointer select-text transition-colors ${
+          className={`w-full rounded-2xl px-3.5 py-2.5 cursor-pointer select-text transition-transform duration-150 active:scale-[0.98] ${
             isMine
-              ? 'bg-[#1D4ED8] hover:bg-[#2563EB] text-white rounded-br-md'
-              : 'bg-[#1A2135] hover:bg-[#222B44] text-[#F4F6FB] border border-white/8 rounded-bl-md'
+              ? 'bg-[#1E40AF] text-[#E8EAF0] rounded-br-md border border-[#60A5FA]/40'
+              : 'bg-[#182038] text-[#E8EAF0] border border-white/14 rounded-bl-md'
           }`}
         >
           {/* Sender header */}
           <div className="flex items-center gap-1.5 mb-0.5 flex-wrap">
             <span
-              className={`text-xs font-bold leading-tight ${
+              className={`text-[12px] font-bold leading-tight ${
                 isMine
                   ? 'text-blue-100'
                   : msg.isHost
-                    ? 'text-[#FCA5A5]'
-                    : 'text-[#60A5FA]'
+                    ? 'text-[#FDE047]'
+                    : getSenderColorClass(msg.senderName)
               }`}
             >
               <EmojiText text={msg.senderName} size={13} />
             </span>
             {msg.isHost && (
-              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#DC2626]/25 text-[#FCA5A5] text-[10px] font-bold leading-none">
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md icon-box-3d-gold text-[#451A03] text-[10px] font-extrabold leading-none">
                 <Crown className="w-2.5 h-2.5" />
                 <span>Host</span>
               </span>
@@ -186,14 +203,14 @@ const ChatBubble = memo(function ChatBubble({
           )}
 
           {/* Message body with Apple emojis */}
-          <p className="text-[14px] leading-relaxed whitespace-pre-wrap break-words">
-            <EmojiText text={msg.text} size={20} />
+          <p className="text-[13px] font-normal leading-[1.5] whitespace-pre-wrap break-words">
+            <EmojiText text={msg.text} size={18} />
           </p>
 
           {/* Timestamp */}
           <p
-            className={`mt-1 text-[10px] font-mono tabular-nums text-right leading-none ${
-              isMine ? 'text-blue-100/75' : 'text-[#6E7B96]'
+            className={`mt-1 text-[12px] font-mono tabular-nums text-right leading-none ${
+              isMine ? 'text-blue-100/75' : 'text-[#9AA0B0]'
             }`}
           >
             {timeText}
@@ -210,15 +227,15 @@ const ChatBubble = memo(function ChatBubble({
                 key={key}
                 type="button"
                 onClick={() => onReact(msg.id, key)}
-                className={`inline-flex items-center gap-1 h-7 px-2 rounded-full text-xs font-semibold transition-all active:scale-95 cursor-pointer border ${
+                className={`animate-reaction-pop inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-[12px] font-normal transition-transform active:scale-90 cursor-pointer border ${
                   reactedByMe
-                    ? 'bg-[#2563EB]/30 border-[#60A5FA]/70 text-white'
-                    : 'bg-[#1A2135] border-white/10 text-[#CBD5E1] hover:border-white/25'
+                    ? 'bg-[#2563EB]/35 border-[#60A5FA]/70 text-[#E8EAF0]'
+                    : 'bg-[#131E3A] border-white/14 text-[#E8EAF0] hover:border-white/30'
                 }`}
                 aria-label={`Reaksi ${CHAT_REACTION_EMOJI[key]} (${count})`}
               >
                 <AppleEmoji emoji={CHAT_REACTION_EMOJI[key]} size={15} />
-                <span className="font-mono tabular-nums text-[11px]">{count}</span>
+                <span className="font-mono tabular-nums text-[12px]">{count}</span>
               </button>
             ))}
           </div>
@@ -474,7 +491,7 @@ export const RoomChat = memo(function RoomChat({
 
   return (
     <div
-      className={`bg-[#121726] border border-white/10 rounded-2xl overflow-hidden flex flex-col ${className}`}
+      className={`card-3d rounded-3xl overflow-hidden flex flex-col ${className}`}
       onClick={() => {
         if (openMenuId) {
           setOpenMenuId(null);
@@ -485,18 +502,22 @@ export const RoomChat = memo(function RoomChat({
     >
       {/* Header */}
       <div
-        className={`flex items-center justify-between gap-2 px-4 sm:px-5 border-b border-white/8 shrink-0 ${
+        className={`flex items-center justify-between gap-2 px-4 sm:px-5 border-b border-white/10 shrink-0 ${
           compactHeader ? 'py-3' : 'py-3.5'
         }`}
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <MessageCircle className="w-4 h-4 text-[#60A5FA] shrink-0" />
-          <h2 className="text-base font-semibold text-[#F4F6FB] truncate">Chat Room</h2>
-          <span className="font-mono tabular-nums text-xs text-[#9AA6BF] shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-7 h-7 rounded-lg icon-box-3d-blue flex items-center justify-center text-white shrink-0">
+            <MessageCircle className="w-4 h-4" />
+          </span>
+          <h2 className="text-[16px] font-normal text-[#E8EAF0] leading-[1.5] truncate">
+            Chat Room
+          </h2>
+          <span className="font-mono tabular-nums text-[12px] font-normal text-[#9AA0B0] shrink-0">
             ({messages.length})
           </span>
         </div>
-        <p className="text-[11px] text-[#9AA6BF] hidden sm:block truncate">
+        <p className="text-[12px] font-normal text-[#9AA0B0] hidden sm:block truncate">
           Ketuk pesan untuk reaksi, balas, atau hapus
         </p>
       </div>
@@ -504,7 +525,7 @@ export const RoomChat = memo(function RoomChat({
       {/* Messages List */}
       <div
         ref={scrollContainerRef}
-        className="flex-1 min-h-0 overflow-y-auto custom-scroll px-3.5 sm:px-4 py-3 space-y-2.5 bg-[#0D111C]/70"
+        className="flex-1 min-h-0 overflow-y-auto custom-scroll px-3.5 sm:px-4 py-3 space-y-2.5 bg-[#060B18]/75"
       >
         {loading ? (
           <div className="space-y-3 py-4">
@@ -561,8 +582,8 @@ export const RoomChat = memo(function RoomChat({
         <div ref={listEndRef} />
       </div>
 
-      {/* Composer Area */}
-      <div className="border-t border-white/8 bg-[#121726] p-3 space-y-2 shrink-0">
+      {/* Floating Glass Composer Area */}
+      <div className="border-t border-white/10 bg-[#0A1124]/94 p-3 space-y-2 shrink-0">
         {/* Display name prompt if user hasn't joined list yet */}
         {!defaultSenderName && (editingName || !customName.trim()) && !isAdminUnlocked && (
           <div className="flex items-center gap-2 bg-[#0B0E17] border border-[#3B82F6]/35 rounded-xl px-3 py-1.5">
@@ -702,16 +723,16 @@ export const RoomChat = memo(function RoomChat({
                 : 'Isi nama chat di atas lalu ketik pesan...'
             }
             disabled={sending}
-            className="flex-1 min-w-0 h-11 px-4 rounded-2xl bg-[#0B0E17] border border-white/12 text-sm text-[#F4F6FB] placeholder:text-[#6E7B96] focus:outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#2563EB]/25 disabled:opacity-50"
+            className="flex-1 min-w-0 h-11 px-4 rounded-2xl input-3d text-sm text-[#F4F6FB] placeholder:text-[#6E7B96] focus:outline-none focus:border-[#3B82F6] focus:ring-2 focus:ring-[#2563EB]/25 disabled:opacity-50"
           />
 
           <button
             type="submit"
             disabled={sending || !text.trim()}
             aria-label="Kirim pesan"
-            className="w-11 h-11 rounded-2xl bg-[#2563EB] hover:bg-[#3B82F6] active:bg-[#1D4ED8] text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+            className="w-11 h-11 rounded-full btn-3d-blue text-white flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            <Send className="w-4 h-4" />
+            <Send className="w-4 h-4 -ml-0.5" />
           </button>
         </form>
 

@@ -117,7 +117,7 @@ export function OwnerPanel({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-glass-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="owner-panel-title"
@@ -125,7 +125,7 @@ export function OwnerPanel({
         if (e.target === e.currentTarget && !busy) onClose();
       }}
     >
-      <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scroll bg-[#121726] border border-white/14 rounded-3xl p-6 space-y-5 shadow-[0_24px_80px_rgba(0,0,0,0.7)] animate-modal-pop">
+      <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scroll card-3d-hero rounded-3xl p-6 space-y-5 animate-modal-pop">
         <button
           type="button"
           onClick={onClose}
@@ -137,14 +137,14 @@ export function OwnerPanel({
         </button>
 
         <div className="space-y-1 pr-10">
-          <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F87171]">
+          <p className="inline-flex items-center gap-1.5 text-[12px] font-normal text-[#F87171]">
             <Crown className="w-3.5 h-3.5" />
             <span>SPIN LIST LUCKY</span>
           </p>
-          <h2 id="owner-panel-title" className="font-display text-2xl font-bold text-[#F4F6FB]">
+          <h2 id="owner-panel-title" className="text-[16px] font-normal text-[#E8EAF0] leading-[1.5]">
             Panel Owner Web
           </h2>
-          <p className="text-xs text-[#9AA6BF]">
+          <p className="text-[13px] font-normal text-[#9AA0B0] leading-[1.5]">
             Reset semua pemenang, nomor urut link, atau hapus semua room dari 0.
           </p>
         </div>
@@ -170,7 +170,7 @@ export function OwnerPanel({
                       setPinError(null);
                     }}
                     placeholder="Ketik sandi Owner"
-                    className="w-full h-12 pl-4 pr-12 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] font-mono text-base focus:outline-none focus:border-[#EF4444]"
+                    className="w-full h-12 pl-4 pr-12 rounded-xl input-3d text-[#F4F6FB] font-mono text-base focus:outline-none focus:border-[#EF4444]"
                   />
                   <button
                     type="button"
@@ -194,7 +194,7 @@ export function OwnerPanel({
                     setPinError(null);
                   }}
                   placeholder="Ulangi sandi Owner"
-                  className="w-full h-12 px-4 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] font-mono text-base focus:outline-none focus:border-[#EF4444]"
+                  className="w-full h-12 px-4 rounded-xl input-3d text-[#F4F6FB] font-mono text-base focus:outline-none focus:border-[#EF4444]"
                 />
               </label>
             </div>
@@ -202,7 +202,7 @@ export function OwnerPanel({
             <button
               type="submit"
               disabled={busy}
-              className="w-full h-12 rounded-2xl bg-[#DC2626] hover:bg-[#EF4444] text-white font-bold text-sm transition-colors cursor-pointer disabled:opacity-50"
+              className="w-full h-12 rounded-2xl btn-3d-red shimmer-btn text-white font-bold text-sm cursor-pointer disabled:opacity-50"
             >
               {busy ? 'Menyimpan...' : 'Simpan Sandi Owner & Masuk'}
             </button>
@@ -225,7 +225,7 @@ export function OwnerPanel({
                     setPinError(null);
                   }}
                   placeholder="Sandi Owner"
-                  className="w-full h-12 pl-4 pr-12 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] font-mono text-base focus:outline-none focus:border-[#3B82F6]"
+                  className="w-full h-12 pl-4 pr-12 rounded-xl input-3d text-[#F4F6FB] font-mono text-base focus:outline-none focus:border-[#3B82F6]"
                 />
                 <button
                   type="button"
@@ -241,27 +241,27 @@ export function OwnerPanel({
             <button
               type="submit"
               disabled={verifying || busy}
-              className="w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#3B82F6] text-white font-bold text-sm transition-colors cursor-pointer disabled:opacity-50"
+              className="w-full h-12 rounded-2xl btn-3d-blue shimmer-btn text-white font-bold text-sm cursor-pointer disabled:opacity-50"
             >
               {verifying ? 'Memeriksa...' : 'Buka Panel Owner'}
             </button>
           </form>
         ) : (
           <div className="space-y-4">
-            <div className="bg-[#2563EB]/12 border border-[#3B82F6]/30 rounded-2xl px-3.5 py-2.5 text-xs text-[#CBD5E1] leading-relaxed">
+            <div className="bg-[#2563EB]/14 border border-[#3B82F6]/35 rounded-2xl px-3.5 py-2.5 text-xs text-[#CBD5E1] leading-relaxed shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
               <span className="font-semibold text-[#60A5FA]">Mode Owner aktif.</span>{' '}
               Buka <span className="font-semibold text-[#F4F6FB]">DAFTAR SPIN</span> untuk menghapus room satu per satu lewat tombol sampah di sebelah kanan.
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="bg-[#0B0E17] border border-white/10 rounded-2xl p-3.5">
-                <p className="text-xs text-[#9AA6BF]">Room Aktif</p>
-                <p className="font-mono tabular-nums text-2xl font-bold text-[#F4F6FB] mt-0.5">
+              <div className="input-3d rounded-2xl p-3.5">
+                <p className="text-[12px] font-normal text-[#9AA0B0]">Room Aktif</p>
+                <p className="font-mono tabular-nums text-[20px] font-normal text-[#E8EAF0] mt-0.5">
                   {roomCount}
                 </p>
               </div>
-              <div className="bg-[#0B0E17] border border-white/10 rounded-2xl p-3.5">
-                <p className="text-xs text-[#9AA6BF]">Link Berikutnya</p>
-                <p className="font-mono text-sm font-bold text-[#60A5FA] mt-2 truncate">
+              <div className="input-3d rounded-2xl p-3.5">
+                <p className="text-[12px] font-normal text-[#9AA0B0]">Link Berikutnya</p>
+                <p className="font-mono text-[13px] font-normal text-[#60A5FA] mt-2 truncate">
                   spinlistlucky{String(Math.max(1, nextRoomNumber)).padStart(2, '0')}
                 </p>
               </div>
@@ -284,7 +284,7 @@ export function OwnerPanel({
                     type="button"
                     disabled={busy}
                     onClick={() => void runConfirmedAction()}
-                    className="flex-1 h-11 rounded-xl bg-[#DC2626] hover:bg-[#EF4444] text-white font-bold text-sm cursor-pointer disabled:opacity-50"
+                    className="flex-1 h-11 rounded-xl btn-3d-red text-white font-bold text-sm cursor-pointer disabled:opacity-50"
                   >
                     {busy ? 'Memproses...' : 'Ya, Reset'}
                   </button>
@@ -292,7 +292,7 @@ export function OwnerPanel({
                     type="button"
                     disabled={busy}
                     onClick={() => setConfirmAction(null)}
-                    className="flex-1 h-11 rounded-xl bg-[#1A2135] hover:bg-[#222B44] text-[#F4F6FB] font-semibold text-sm cursor-pointer disabled:opacity-50"
+                    className="flex-1 h-11 rounded-xl btn-3d-dark text-[#F4F6FB] font-semibold text-sm cursor-pointer disabled:opacity-50"
                   >
                     Batal
                   </button>
@@ -304,7 +304,7 @@ export function OwnerPanel({
                   type="button"
                   disabled={busy || roomCount === 0}
                   onClick={() => setConfirmAction('winners')}
-                  className="w-full h-12 px-4 rounded-2xl bg-[#1A2135] hover:bg-[#222B44] border border-white/10 text-[#F4F6FB] font-semibold text-sm flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-45"
+                  className="w-full h-12 px-4 rounded-2xl btn-3d-dark text-[#F4F6FB] font-semibold text-sm flex items-center justify-between gap-2 cursor-pointer disabled:opacity-45"
                 >
                   <span className="flex items-center gap-2">
                     <Trophy className="w-4 h-4 text-[#60A5FA]" />
@@ -316,7 +316,7 @@ export function OwnerPanel({
                   type="button"
                   disabled={busy}
                   onClick={() => setConfirmAction('counter')}
-                  className="w-full h-12 px-4 rounded-2xl bg-[#1A2135] hover:bg-[#222B44] border border-white/10 text-[#F4F6FB] font-semibold text-sm flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-45"
+                  className="w-full h-12 px-4 rounded-2xl btn-3d-dark text-[#F4F6FB] font-semibold text-sm flex items-center justify-between gap-2 cursor-pointer disabled:opacity-45"
                 >
                   <span className="flex items-center gap-2">
                     <RotateCcw className="w-4 h-4 text-[#60A5FA]" />
@@ -328,7 +328,7 @@ export function OwnerPanel({
                   type="button"
                   disabled={busy}
                   onClick={() => setConfirmAction('all')}
-                  className="w-full h-12 px-4 rounded-2xl bg-[#DC2626] hover:bg-[#EF4444] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                  className="w-full h-12 px-4 rounded-2xl btn-3d-red shimmer-btn text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   <Trash2 className="w-4 h-4" />
                   <span>Reset Total Semua Room dari 0</span>
@@ -362,7 +362,7 @@ export function OwnerPanel({
                         setPinError(null);
                       }}
                       placeholder="Sandi baru (4–32 karakter)"
-                      className="w-full h-11 pl-3 pr-10 rounded-xl bg-[#0B0E17] border border-white/12 text-[#F4F6FB] font-mono text-sm focus:outline-none focus:border-[#3B82F6]"
+                      className="w-full h-11 pl-3 pr-10 rounded-xl input-3d text-[#F4F6FB] font-mono text-sm focus:outline-none focus:border-[#3B82F6]"
                     />
                     <button
                       type="button"
@@ -376,7 +376,7 @@ export function OwnerPanel({
                   <button
                     type="submit"
                     disabled={busy}
-                    className="h-11 px-4 rounded-xl bg-[#2563EB] hover:bg-[#3B82F6] text-white font-semibold text-sm shrink-0 cursor-pointer disabled:opacity-50"
+                    className="h-11 px-4 rounded-xl btn-3d-blue text-white font-semibold text-sm shrink-0 cursor-pointer disabled:opacity-50"
                   >
                     Simpan
                   </button>
