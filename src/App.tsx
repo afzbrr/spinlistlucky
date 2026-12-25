@@ -26,11 +26,12 @@ import {
   type Query,
   type QuerySnapshot,
 } from 'firebase/firestore';
-import { Check, ChevronLeft, Copy, Crown, Disc3, Lock, MessageCircle, RefreshCw, Share2, ShieldCheck, Users, Volume2, VolumeX } from 'lucide-react';
+import { Check, ChevronLeft, Copy, Crown, Disc3, Lock, MessageCircle, RefreshCw, Share2, ShieldCheck, Users, Volume2, VolumeX, Wrench } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { EmojiText } from './components/AppleEmoji';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LobbyView, type CreateRoomInput } from './components/LobbyView';
+import { MiniWheelEmblem } from './components/MiniWheelEmblem';
 import { OwnerPanel } from './components/OwnerPanel';
 import { ParticipantPanel } from './components/ParticipantPanel';
 import { RoomChat } from './components/RoomChat';
@@ -2793,10 +2794,49 @@ function SpinListApp() {
   );
 }
 
+// Ubah ke false saat web siap dibuka kembali
+const MAINTENANCE_MODE = true;
+
+function MaintenanceScreen() {
+  return (
+    <div className="min-h-dvh flex items-center justify-center px-5 py-10">
+      <div className="w-full max-w-md card-3d-hero rounded-3xl p-6 sm:p-8 text-center space-y-5 animate-stage-in">
+        <div className="flex justify-center">
+          <MiniWheelEmblem size={88} />
+        </div>
+
+        <div className="space-y-2">
+          <h1 className="show-logo-title text-[32px] sm:text-[38px] tracking-tight">
+            <span className="show-logo-white">SPIN LIST</span>{' '}
+            <span className="show-logo-lucky-wrap">
+              <span className="show-logo-red">LUCKY</span>
+            </span>
+          </h1>
+          <p className="text-[13px] font-normal text-[#E8EAF0] leading-[1.5]">
+            web dibuat oleh faiz +3721 @istamina
+          </p>
+        </div>
+
+        <div className="rounded-2xl bg-[#0B1020] border border-white/10 px-5 py-4 flex flex-col items-center gap-3">
+          <span className="w-10 h-10 rounded-xl icon-box-3d-red flex items-center justify-center text-white">
+            <Wrench className="w-5 h-5" />
+          </span>
+          <p className="text-[16px] font-bold text-[#E8EAF0] leading-[1.5]">
+            web ditutup, lagi di perbaiki sama faiz
+          </p>
+          <p className="text-[13px] font-normal text-[#9AA0B0] leading-[1.5]">
+            Semua data room tetap aman. Silakan cek lagi beberapa saat lagi.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
-      <SpinListApp />
+      {MAINTENANCE_MODE ? <MaintenanceScreen /> : <SpinListApp />}
     </ErrorBoundary>
   );
 }
