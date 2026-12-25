@@ -176,10 +176,29 @@ function writeAdminRooms(map: AdminRoomsMap): void {
   }
 }
 
+const QUOTA_EXCEEDED_MESSAGE =
+  'Kuota gratis harian Firebase sedang habis (data room kamu tetap aman, tidak hilang). Kuota akan reset otomatis sekitar pukul 15.00 WIB (tengah malam waktu Pasifik).';
+
+const CHAT_SEND_COOLDOWN_MS = 3000;
+const CHAT_REACTION_COOLDOWN_MS = 1500;
+
+function isQuotaExceededError(error: unknown): boolean {
+  if (!error) return false;
+  if (typeof error === 'object' && 'code' in error && (error as { code?: unknown }).code === 'resource-exhausted') {
+    return true;
+  }
+  const msg = error instanceof Error ? error.message : String(error);
+  return /quota exceeded|resource[-_ ]exhausted/i.test(msg);
+}
+
 function SpinListApp() {
   const [activeRoomId, setActiveRoomId] = useState<string | null>(() => readRoomIdFromUrl());
   const [lobbyRooms, setLobbyRooms] = useState<RoomData[]>([]);
-  const [loadingLobby, setLoadingLobby] = useState(true);
+  const [loadingLobby, setLoadingLobby] = useState(false);
+  const [lobbyLoadError, setLobbyLoadError] = useState<string | null>(null);
+  const lobbyLoadedRef = useRef(false);
+  const lobbyFetchingRef = useRef(false);
+  const lastLobbyFetchMsRef = useRef(0);
   const [creatingRoom, setCreatingRoom] = useState(false);
   const [createRoomError, setCreateRoomError] = useState<string | null>(null);
   const [joinRoomError, setJoinRoomError] = useState<string | null>(null);
@@ -214,11 +233,27 @@ function SpinListApp() {
   const lastSeenChatIdRef = useRef<string | null>(null);
   const chatLoadedOnceRef = useRef(false);
   const chatSendingRef = useRef(false);
+  const lastChatSendMsRef = useRef(0);
+  const reactionCooldownRef = useRef<Record<string, number>>({});
   const chatMessagesRef = useRef<ChatMessageData[]>([]);
   chatMessagesRef.current = chatMessages;
 
   const [mobileTab, setMobileTab] = useState<MobileTab>('list');
   mobileTabRef.current = mobileTab;
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(min-width: 1024px)').matches
+      : false
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const handleChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+  const isChatVisible = Boolean(activeRoomId) && (isDesktop || mobileTab === 'chat');
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [copiedRoomCode, setCopiedRoomCode] = useState(false);
   const [ownerModalOpen, setOwnerModalOpen] = useState(false);
@@ -386,35 +421,43 @@ function SpinListApp() {
     }
   }, [activeRoomId]);
 
-  // Realtime Lobby rooms listener (only active when on lobby screen)
-  useEffect(() => {
-    if (activeRoomId) return;
+  // Lazy one-time Lobby rooms fetch with 30s cooldown (saves Firestore read & realtime quotas)
+  const loadLobbyRooms = useCallback(async (force = false) => {
+    if (lobbyFetchingRef.current) return;
+    if (!force && lobbyLoadedRef.current && Date.now() - lastLobbyFetchMsRef.current < 30_000) {
+      return;
+    }
+    lobbyFetchingRef.current = true;
     setLoadingLobby(true);
+    setLobbyLoadError(null);
 
-    const q = query(
-      collection(db, 'rooms'),
-      orderBy('updatedAt', 'desc'),
-      limit(MAX_ROOMS_LIST_LIMIT)
-    );
-
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        const list: RoomData[] = snapshot.docs.map((docSnap) => ({
-          id: docSnap.id,
-          ...(docSnap.data() as Omit<RoomData, 'id'>),
-        }));
-        setLobbyRooms(list);
-        setLoadingLobby(false);
-      },
-      (error) => {
-        setLoadingLobby(false);
+    try {
+      const q = query(
+        collection(db, 'rooms'),
+        orderBy('updatedAt', 'desc'),
+        limit(MAX_ROOMS_LIST_LIMIT)
+      );
+      const snapshot = await getDocs(q);
+      const list: RoomData[] = snapshot.docs.map((docSnap) => ({
+        id: docSnap.id,
+        ...(docSnap.data() as Omit<RoomData, 'id'>),
+      }));
+      setLobbyRooms(list);
+      lobbyLoadedRef.current = true;
+      lastLobbyFetchMsRef.current = Date.now();
+    } catch (error) {
+      if (isQuotaExceededError(error)) {
+        console.warn('Firestore daily quota exceeded while loading lobby rooms.');
+        setLobbyLoadError(QUOTA_EXCEEDED_MESSAGE);
+      } else {
         console.error('Lobby load error:', error);
+        setLobbyLoadError('Gagal memuat daftar room. Periksa koneksi internet lalu coba lagi.');
       }
-    );
-
-    return unsubscribe;
-  }, [activeRoomId]);
+    } finally {
+      lobbyFetchingRef.current = false;
+      setLoadingLobby(false);
+    }
+  }, []);
 
   // Show a gentle retry hint if loading a room takes too long in slow mobile WebViews
   useEffect(() => {
@@ -458,6 +501,12 @@ function SpinListApp() {
     setJoinSuccess(null);
     setActiveWinner(null);
     setIsSpinning(false);
+    setChatMessages([]);
+    setUnreadChatCount(0);
+    setChatError(null);
+    setLoadingChat(true);
+    chatLoadedOnceRef.current = false;
+    lastSeenChatIdRef.current = null;
     lastHandledNonceRef.current = null;
     pendingWinnerRef.current = null;
     spinningRef.current = false;
@@ -506,8 +555,13 @@ function SpinListApp() {
         }
       },
       (error) => {
-        console.error('Room load error:', error);
-        setRoomLoadError('Koneksi bermasalah saat membuka room. Pastikan internet aktif atau coba buka di Chrome / Safari.');
+        if (isQuotaExceededError(error)) {
+          console.warn('Firestore daily quota exceeded while loading room.');
+          setRoomLoadError(QUOTA_EXCEEDED_MESSAGE);
+        } else {
+          console.error('Room load error:', error);
+          setRoomLoadError('Koneksi bermasalah saat membuka room. Pastikan internet aktif atau coba buka di Chrome / Safari.');
+        }
         setLoadingList(false);
       }
     );
@@ -543,7 +597,12 @@ function SpinListApp() {
       },
       (error) => {
         setLoadingList(false);
-        console.error('Participants load error:', error);
+        if (isQuotaExceededError(error)) {
+          console.warn('Firestore daily quota exceeded while loading participants.');
+          setRoomLoadError(QUOTA_EXCEEDED_MESSAGE);
+        } else {
+          console.error('Participants load error:', error);
+        }
       }
     );
 
@@ -576,19 +635,27 @@ function SpinListApp() {
         setWinners(items);
       },
       (error) => {
-        console.error('Winners load error:', error);
+        if (isQuotaExceededError(error)) {
+          console.warn('Firestore daily quota exceeded while loading winners.');
+          setRoomLoadError(QUOTA_EXCEEDED_MESSAGE);
+        } else {
+          console.error('Winners load error:', error);
+        }
       }
     );
 
     return unsubscribe;
   }, [activeRoomId, roomNotFound, roomLoadError, roomRetryKey]);
 
-  // Realtime Room Chat listener for active room (bounded to latest 60 messages)
+  // Realtime Room Chat listener ONLY when chat is visible (desktop or mobile Chat tab).
+  // Prevents idle phones on Daftar/Roda Spin from burning thousands of realtime update units!
   useEffect(() => {
-    if (!activeRoomId || roomNotFound || roomLoadError) return;
-    setLoadingChat(true);
-    chatLoadedOnceRef.current = false;
-    lastSeenChatIdRef.current = null;
+    if (!activeRoomId || roomNotFound || roomLoadError || !isChatVisible) {
+      return;
+    }
+    if (!chatLoadedOnceRef.current) {
+      setLoadingChat(true);
+    }
 
     const q = query(
       collection(db, 'rooms', activeRoomId, 'messages'),
@@ -620,7 +687,7 @@ function SpinListApp() {
 
         const newest = items.length > 0 ? items[items.length - 1] : null;
         if (chatLoadedOnceRef.current && newest && newest.id !== lastSeenChatIdRef.current) {
-          if (newest.senderId !== myDeviceId && mobileTabRef.current !== 'chat') {
+          if (newest.senderId !== myDeviceId && mobileTabRef.current !== 'chat' && !isDesktop) {
             setUnreadChatCount((c) => Math.min(99, c + 1));
           }
         }
@@ -628,15 +695,22 @@ function SpinListApp() {
         chatLoadedOnceRef.current = true;
         setChatMessages(items);
         setLoadingChat(false);
+        setChatError((prev) => (prev === QUOTA_EXCEEDED_MESSAGE ? null : prev));
       },
       (error) => {
         setLoadingChat(false);
-        console.error('Chat load error:', error);
+        if (isQuotaExceededError(error)) {
+          console.warn('Firestore daily quota exceeded while loading chat.');
+          setChatError(QUOTA_EXCEEDED_MESSAGE);
+        } else {
+          console.error('Chat load error:', error);
+          setChatError('Gagal memuat chat room. Coba muat ulang beberapa saat lagi.');
+        }
       }
     );
 
     return unsubscribe;
-  }, [activeRoomId, roomNotFound, roomLoadError, roomRetryKey, myDeviceId]);
+  }, [activeRoomId, roomNotFound, roomLoadError, roomRetryKey, myDeviceId, isChatVisible, isDesktop]);
 
   useEffect(() => {
     if (mobileTab === 'chat' && unreadChatCount > 0) {
@@ -901,6 +975,7 @@ function SpinListApp() {
         writeJoinedRooms(next);
         return next;
       });
+      lastLobbyFetchMsRef.current = 0;
       setShareModalData({
         roomId: result.roomId,
         roomCode: result.roomCode,
@@ -910,7 +985,11 @@ function SpinListApp() {
       });
     } catch (error) {
       console.error('Create room error:', error);
-      setCreateRoomError('Gagal membuat room. Coba periksa koneksi dan ulangi.');
+      setCreateRoomError(
+        isQuotaExceededError(error)
+          ? QUOTA_EXCEEDED_MESSAGE
+          : 'Gagal membuat room. Coba periksa koneksi dan ulangi.'
+      );
     } finally {
       setCreatingRoom(false);
     }
@@ -951,7 +1030,11 @@ function SpinListApp() {
         return;
       } catch (error) {
         console.error('Join by code error:', error);
-        setJoinRoomError('Gagal mengecek room. Periksa koneksi internet lalu coba lagi.');
+        setJoinRoomError(
+          isQuotaExceededError(error)
+            ? QUOTA_EXCEEDED_MESSAGE
+            : 'Gagal mengecek room. Periksa koneksi internet lalu coba lagi.'
+        );
         return;
       }
     }
@@ -974,7 +1057,11 @@ function SpinListApp() {
       setMobileTab('list');
     } catch (error) {
       console.error('Join by link error:', error);
-      setJoinRoomError('Gagal membuka room. Periksa koneksi internet lalu coba lagi.');
+      setJoinRoomError(
+        isQuotaExceededError(error)
+          ? QUOTA_EXCEEDED_MESSAGE
+          : 'Gagal membuka room. Periksa koneksi internet lalu coba lagi.'
+      );
     }
   };
 
@@ -1354,6 +1441,13 @@ function SpinListApp() {
         return false;
       }
 
+      const elapsedSinceSend = Date.now() - lastChatSendMsRef.current;
+      if (elapsedSinceSend < CHAT_SEND_COOLDOWN_MS) {
+        const waitSec = Math.ceil((CHAT_SEND_COOLDOWN_MS - elapsedSinceSend) / 1000);
+        setChatError(`Tunggu ${waitSec} detik sebelum mengirim pesan lagi.`);
+        return false;
+      }
+
       const replyId =
         input.replyTo && /^[a-zA-Z0-9_-]{1,128}$/.test(input.replyTo.id)
           ? input.replyTo.id
@@ -1381,10 +1475,16 @@ function SpinListApp() {
           createdAt: serverTimestamp(),
           createdAtMs: getNowMs(),
         });
+        lastChatSendMsRef.current = Date.now();
         return true;
       } catch (error) {
-        console.error('Send chat error:', error);
-        setChatError('Gagal mengirim pesan. Periksa koneksi lalu coba lagi.');
+        if (isQuotaExceededError(error)) {
+          console.warn('Firestore daily quota exceeded while sending chat.');
+          setChatError(QUOTA_EXCEEDED_MESSAGE);
+        } else {
+          console.error('Send chat error:', error);
+          setChatError('Gagal mengirim pesan. Periksa koneksi lalu coba lagi.');
+        }
         return false;
       } finally {
         chatSendingRef.current = false;
@@ -1397,6 +1497,13 @@ function SpinListApp() {
   const handleToggleChatReaction = useCallback(
     async (messageId: string, reactionKey: ChatReactionKey) => {
       if (!activeRoomId || !messageId) return;
+      const cooldownKey = `${messageId}:${reactionKey}`;
+      const now = Date.now();
+      if (now - (reactionCooldownRef.current[cooldownKey] || 0) < CHAT_REACTION_COOLDOWN_MS) {
+        return;
+      }
+      reactionCooldownRef.current[cooldownKey] = now;
+
       const target = chatMessagesRef.current.find((m) => m.id === messageId);
       const existingList = target?.reactions?.[reactionKey];
       const alreadyReacted = Array.isArray(existingList) && existingList.includes(myDeviceId);
@@ -1409,8 +1516,13 @@ function SpinListApp() {
           alreadyReacted ? arrayRemove(myDeviceId) : arrayUnion(myDeviceId)
         );
       } catch (error) {
-        console.error('Toggle reaction error:', error);
-        showToast('Gagal menyimpan reaksi.');
+        if (isQuotaExceededError(error)) {
+          console.warn('Firestore daily quota exceeded while toggling reaction.');
+          showToast('Kuota harian Firebase habis. Coba lagi setelah reset pukul 15.00 WIB.');
+        } else {
+          console.error('Toggle reaction error:', error);
+          showToast('Gagal menyimpan reaksi.');
+        }
       }
     },
     [activeRoomId, myDeviceId, showToast]
@@ -1429,8 +1541,13 @@ function SpinListApp() {
         await deleteDoc(doc(db, 'rooms', activeRoomId, 'messages', messageId));
         showToast('Pesan dihapus.');
       } catch (error) {
-        console.error('Delete chat error:', error);
-        showToast('Gagal menghapus pesan.');
+        if (isQuotaExceededError(error)) {
+          console.warn('Firestore daily quota exceeded while deleting chat.');
+          showToast('Kuota harian Firebase habis. Coba lagi setelah reset pukul 15.00 WIB.');
+        } else {
+          console.error('Delete chat error:', error);
+          showToast('Gagal menghapus pesan.');
+        }
       }
     },
     [activeRoomId, myDeviceId, isAdminUnlocked, isOwnerUnlocked, showToast]
@@ -1645,6 +1762,9 @@ function SpinListApp() {
   const handleOpenOwnerPanel = async () => {
     setOwnerModalOpen(true);
     setLoadingOwnerConfig(true);
+    if (!activeRoomId && !lobbyLoadedRef.current) {
+      void loadLobbyRooms();
+    }
     try {
       const [cfgSnap, counterSnap] = await Promise.all([
         getDoc(doc(db, 'meta', 'ownerConfig')),
@@ -1749,6 +1869,7 @@ function SpinListApp() {
           lastDocId = roomsSnap.docs[roomsSnap.docs.length - 1].id;
         }
       }
+      setLobbyRooms((prev) => prev.map((r) => ({ ...r, drawnCount: 0 })));
       showToast('Semua pemenang berhasil direset dari 0.');
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, 'rooms');
@@ -1810,6 +1931,7 @@ function SpinListApp() {
       writeJoinedRooms({});
       setUnlockedRooms({});
       writeAdminRooms({});
+      setLobbyRooms([]);
       setNextRoomNumber(1);
       setOwnerModalOpen(false);
       showToast('Semua room dihapus & link mulai lagi dari spinlistlucky01.');
@@ -1853,6 +1975,7 @@ function SpinListApp() {
         writeAdminRooms(next);
         return next;
       });
+      setLobbyRooms((prev) => prev.filter((r) => r.id !== roomId));
       if (activeRoomId === roomId) {
         setRoomIdInUrl(null);
         setActiveRoomId(null);
@@ -2003,6 +2126,7 @@ function SpinListApp() {
           <LobbyView
             rooms={lobbyRooms}
             loadingRooms={loadingLobby}
+            loadError={lobbyLoadError}
             creating={creatingRoom}
             createError={createRoomError}
             joinError={joinRoomError}
@@ -2011,16 +2135,23 @@ function SpinListApp() {
             onCreateRoom={handleCreateRoom}
             onJoinRoomByCode={handleJoinRoomByCode}
             onDeleteRoom={handleOwnerDeleteSingleRoom}
+            onOpenList={() => void loadLobbyRooms(false)}
+            onRefreshRooms={() => void loadLobbyRooms(true)}
             onClearErrors={() => {
               setCreateRoomError(null);
               setJoinRoomError(null);
+              setLobbyLoadError(null);
             }}
           />
         ) : roomLoadError ? (
           <div className="min-h-[calc(100dvh-56px)] flex items-center justify-center p-6">
             <div className="w-full max-w-md card-3d rounded-3xl p-6 text-center space-y-5">
               <div className="space-y-2">
-                <h1 className="font-display text-2xl font-bold text-[#F4F6FB]">Gagal memuat room</h1>
+                <h1 className="font-display text-2xl font-bold text-[#F4F6FB]">
+                  {roomLoadError === QUOTA_EXCEEDED_MESSAGE
+                    ? 'Kuota harian habis'
+                    : 'Gagal memuat room'}
+                </h1>
                 <p className="text-sm text-[#9AA6BF] leading-relaxed">
                   {roomLoadError}
                 </p>
@@ -2389,28 +2520,27 @@ function SpinListApp() {
                   />
                 </section>
 
-                {/* MOBILE CHAT TAB */}
-                <section
-                  className={`lg:hidden ${mobileTab === 'chat' ? 'block animate-tab-in' : 'hidden'}`}
-                  aria-label="Chat room"
-                >
-                  <RoomChat
-                    messages={chatMessages}
-                    loading={loadingChat}
-                    myDeviceId={myDeviceId}
-                    defaultSenderName={myJoinedEntry?.name || ''}
-                    isAdminUnlocked={isAdminUnlocked}
-                    isOwnerUnlocked={isOwnerUnlocked}
-                    sending={sendingChat}
-                    errorMsg={chatError}
-                    onSendMessage={handleSendChatMessage}
-                    onToggleReaction={handleToggleChatReaction}
-                    onDeleteMessage={handleDeleteChatMessage}
-                    onClearError={handleClearChatError}
-                    compactHeader
-                    className="h-[calc(100dvh-13.5rem)] min-h-[420px]"
-                  />
-                </section>
+                {/* MOBILE CHAT TAB (mounted only when active on mobile to prevent double DOM & lag) */}
+                {!isDesktop && mobileTab === 'chat' && (
+                  <section className="animate-tab-in" aria-label="Chat room">
+                    <RoomChat
+                      messages={chatMessages}
+                      loading={loadingChat}
+                      myDeviceId={myDeviceId}
+                      defaultSenderName={myJoinedEntry?.name || ''}
+                      isAdminUnlocked={isAdminUnlocked}
+                      isOwnerUnlocked={isOwnerUnlocked}
+                      sending={sendingChat}
+                      errorMsg={chatError}
+                      onSendMessage={handleSendChatMessage}
+                      onToggleReaction={handleToggleChatReaction}
+                      onDeleteMessage={handleDeleteChatMessage}
+                      onClearError={handleClearChatError}
+                      compactHeader
+                      className="h-[calc(100dvh-13.5rem)] min-h-[420px]"
+                    />
+                  </section>
+                )}
 
                 {/* MOBILE ADMIN TAB */}
                 <section
@@ -2445,28 +2575,30 @@ function SpinListApp() {
                   )}
                 </section>
 
-                {/* DESKTOP ROOM CHAT SECTION */}
-                <section
-                  id="room-chat-section"
-                  aria-label="Chat room"
-                  className="hidden lg:block lg:col-span-12 scroll-mt-20"
-                >
-                  <RoomChat
-                    messages={chatMessages}
-                    loading={loadingChat}
-                    myDeviceId={myDeviceId}
-                    defaultSenderName={myJoinedEntry?.name || ''}
-                    isAdminUnlocked={isAdminUnlocked}
-                    isOwnerUnlocked={isOwnerUnlocked}
-                    sending={sendingChat}
-                    errorMsg={chatError}
-                    onSendMessage={handleSendChatMessage}
-                    onToggleReaction={handleToggleChatReaction}
-                    onDeleteMessage={handleDeleteChatMessage}
-                    onClearError={handleClearChatError}
-                    className="h-[460px]"
-                  />
-                </section>
+                {/* DESKTOP ROOM CHAT SECTION (mounted only on desktop viewport) */}
+                {isDesktop && (
+                  <section
+                    id="room-chat-section"
+                    aria-label="Chat room"
+                    className="lg:col-span-12 scroll-mt-20"
+                  >
+                    <RoomChat
+                      messages={chatMessages}
+                      loading={loadingChat}
+                      myDeviceId={myDeviceId}
+                      defaultSenderName={myJoinedEntry?.name || ''}
+                      isAdminUnlocked={isAdminUnlocked}
+                      isOwnerUnlocked={isOwnerUnlocked}
+                      sending={sendingChat}
+                      errorMsg={chatError}
+                      onSendMessage={handleSendChatMessage}
+                      onToggleReaction={handleToggleChatReaction}
+                      onDeleteMessage={handleDeleteChatMessage}
+                      onClearError={handleClearChatError}
+                      className="h-[460px]"
+                    />
+                  </section>
+                )}
               </div>
             )}
           </div>

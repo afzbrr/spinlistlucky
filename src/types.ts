@@ -65,7 +65,7 @@ export interface WinnerLogData {
 
 export const MAX_CHAT_MESSAGE_LENGTH = 500;
 export const MAX_CHAT_REPLY_PREVIEW_LENGTH = 120;
-export const MAX_CHAT_MESSAGES_LIMIT = 60;
+export const MAX_CHAT_MESSAGES_LIMIT = 25;
 
 export const CHAT_REACTION_KEYS = [
   'heart',

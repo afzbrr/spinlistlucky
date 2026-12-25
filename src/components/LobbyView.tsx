@@ -7,6 +7,7 @@ import {
   ListChecks,
   Lock,
   PlusCircle,
+  RefreshCw,
   Search,
   Sparkles,
   Trash2,
@@ -40,6 +41,7 @@ export interface CreateRoomInput {
 interface LobbyViewProps {
   rooms: RoomData[];
   loadingRooms: boolean;
+  loadError?: string | null;
   creating: boolean;
   createError: string | null;
   joinError: string | null;
@@ -48,6 +50,8 @@ interface LobbyViewProps {
   onCreateRoom: (input: CreateRoomInput) => Promise<void>;
   onJoinRoomByCode: (rawCode: string) => Promise<void>;
   onDeleteRoom?: (roomId: string, roomTitle: string) => Promise<void>;
+  onOpenList?: () => void;
+  onRefreshRooms?: () => void;
   onClearErrors: () => void;
 }
 
@@ -70,6 +74,7 @@ function onlyDigits(val: string, maxLen = 4): string {
 export function LobbyView({
   rooms,
   loadingRooms,
+  loadError = null,
   creating,
   createError,
   joinError,
@@ -78,6 +83,8 @@ export function LobbyView({
   onCreateRoom,
   onJoinRoomByCode,
   onDeleteRoom,
+  onOpenList,
+  onRefreshRooms,
   onClearErrors,
 }: LobbyViewProps) {
   const [mode, setMode] = useState<LobbyMode>('home');
@@ -126,6 +133,9 @@ export function LobbyView({
     setMode(next);
     setLocalCreateError(null);
     onClearErrors();
+    if (next === 'list' && onOpenList) {
+      onOpenList();
+    }
   };
 
   const handleCreateSubmit = async (e: FormEvent) => {
@@ -635,12 +645,28 @@ export function LobbyView({
           <h2 className="text-[16px] font-normal text-[#E8EAF0] leading-[1.5]">
             Room Tersedia
           </h2>
-          <span className="font-mono tabular-nums text-[12px] font-normal text-[#9AA0B0]">
-            {rooms.length} room
-          </span>
+          <div className="flex items-center gap-2.5">
+            {!loadError && (
+              <span className="font-mono tabular-nums text-[12px] font-normal text-[#9AA0B0]">
+                {rooms.length} room
+              </span>
+            )}
+            {onRefreshRooms && (
+              <button
+                type="button"
+                disabled={loadingRooms}
+                onClick={onRefreshRooms}
+                aria-label="Muat ulang daftar room"
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg btn-3d-dark text-[#E8EAF0] text-[12px] font-normal cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingRooms ? 'animate-spin' : ''}`} />
+                <span>Muat ulang</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        {rooms.length > 5 && (
+        {!loadError && rooms.length > 5 && (
           <div className="px-5 pt-3 pb-2 border-b border-white/8">
             <div className="relative">
               <Search className="w-4 h-4 text-[#9AA0B0] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -661,6 +687,22 @@ export function LobbyView({
               {[1, 2, 3].map((n) => (
                 <div key={n} className="h-14 rounded-2xl bg-white/5" />
               ))}
+            </div>
+          ) : loadError ? (
+            <div className="px-5 py-10 text-center space-y-3.5">
+              <p role="alert" className="text-[13px] font-normal text-[#FCA5A5] max-w-md mx-auto leading-[1.5]">
+                {loadError}
+              </p>
+              {onRefreshRooms && (
+                <button
+                  type="button"
+                  onClick={onRefreshRooms}
+                  className="inline-flex h-11 px-5 rounded-2xl btn-3d-blue text-white text-[14px] font-bold items-center gap-2 cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  <span>Coba Lagi</span>
+                </button>
+              )}
             </div>
           ) : filteredRooms.length === 0 ? (
             <div className="px-5 py-10 text-center space-y-3">
