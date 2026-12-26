@@ -207,7 +207,7 @@ export function LobbyView({
           https://spinlistlucky.vercel.app
         </a>
       </span>,
-      <span key="2">Klik buat room</span>,
+      <span key="2">Klik buat spin</span>,
       <span key="3">Isi semua pertanyaan</span>,
       <span key="4">
         Scroll ke bawah klik <span className="font-bold text-white">Buat Room Spin</span>

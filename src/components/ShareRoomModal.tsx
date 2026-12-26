@@ -4,6 +4,7 @@ import {
   buildDirectRoomUrl,
   buildShareMessage,
   copyTextToClipboard,
+  formatDurationLabel,
   getSavedPublicWebUrl,
   savePublicWebUrl,
 } from '../utils/helpers';
@@ -13,6 +14,7 @@ interface ShareRoomModalProps {
   roomId: string;
   roomCode: string;
   maxParticipants: number;
+  durationSeconds?: number;
   justCreated?: boolean;
   onEnterRoom?: () => void;
   onClose: () => void;
@@ -22,6 +24,7 @@ export function ShareRoomModal({
   roomTitle,
   roomId,
   maxParticipants,
+  durationSeconds,
   justCreated = false,
   onEnterRoom,
   onClose,
@@ -37,6 +40,7 @@ export function ShareRoomModal({
     roomTitle,
     roomId,
     maxParticipants,
+    durationSeconds,
     webUrl,
   });
 
@@ -114,6 +118,9 @@ export function ShareRoomModal({
           </h2>
           <p className="text-[12px] font-normal text-[#9AA0B0]">
             Maksimal {maxParticipants} peserta
+            {typeof durationSeconds === 'number' && durationSeconds > 0
+              ? ` · Waktu daftar ${formatDurationLabel(durationSeconds)}`
+              : ''}
           </p>
         </div>
 

@@ -280,16 +280,34 @@ export function buildDirectRoomUrl(webUrl: string, roomId: string): string {
   return slug ? `${base}/${slug}` : base;
 }
 
+export function formatDurationLabel(totalSeconds: number): string {
+  const safe = Math.max(0, Math.round(totalSeconds));
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = safe % 60;
+  const parts: string[] = [];
+  if (h > 0) parts.push(`${h} jam`);
+  if (m > 0) parts.push(`${m} menit`);
+  if (s > 0 || parts.length === 0) parts.push(`${s} detik`);
+  return parts.join(' ');
+}
+
 export function buildShareMessage(params: {
   roomTitle: string;
   roomId: string;
   maxParticipants: number;
+  durationSeconds?: number;
   webUrl: string;
 }): string {
   const directUrl = buildDirectRoomUrl(params.webUrl, params.roomId);
-  return [
+  const lines = [
     'Ayo ikut SPIN LIST LUCKY!',
     `Room: ${params.roomTitle} (Maks. ${params.maxParticipants} peserta)`,
+  ];
+  if (typeof params.durationSeconds === 'number' && params.durationSeconds > 0) {
+    lines.push(`Waktu daftar list: ${formatDurationLabel(params.durationSeconds)}`);
+  }
+  lines.push(
     '',
     'Klik link ini untuk langsung masuk:',
     directUrl,
@@ -297,8 +315,9 @@ export function buildShareMessage(params: {
     'Cara masuk:',
     '1. Klik link di atas (langsung masuk room, tanpa kode)',
     '2. Ketik nama kamu lalu klik "Masuk List"',
-    '(1 perangkat hanya bisa daftar 1 nama)',
-  ].join('\n');
+    '(1 perangkat hanya bisa daftar 1 nama)'
+  );
+  return lines.join('\n');
 }
 
 export async function copyTextToClipboard(text: string): Promise<boolean> {
