@@ -6,8 +6,10 @@ import {
   copyTextToClipboard,
   formatDurationLabel,
   getSavedPublicWebUrl,
+  sanitizePrize,
   savePublicWebUrl,
 } from '../utils/helpers';
+import { SpiderEmblem, WebCorner } from './SpiderMark';
 
 interface ShareRoomModalProps {
   roomTitle: string;
@@ -15,6 +17,7 @@ interface ShareRoomModalProps {
   roomCode: string;
   maxParticipants: number;
   durationSeconds?: number;
+  prize?: string;
   justCreated?: boolean;
   onEnterRoom?: () => void;
   onClose: () => void;
@@ -25,6 +28,7 @@ export function ShareRoomModal({
   roomId,
   maxParticipants,
   durationSeconds,
+  prize,
   justCreated = false,
   onEnterRoom,
   onClose,
@@ -35,12 +39,14 @@ export function ShareRoomModal({
   const [copied, setCopied] = useState(false);
   const [sharedDone, setSharedDone] = useState(false);
 
+  const cleanPrize = prize ? sanitizePrize(prize) : '';
   const directRoomUrl = buildDirectRoomUrl(webUrl, roomId);
   const shareText = buildShareMessage({
     roomTitle,
     roomId,
     maxParticipants,
     durationSeconds,
+    prize: cleanPrize,
     webUrl,
   });
 
@@ -97,109 +103,111 @@ export function ShareRoomModal({
         if (e.target === e.currentTarget && !justCreated) onClose();
       }}
     >
-      <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scroll card-3d-hero rounded-3xl p-6 space-y-5 animate-modal-pop">
+      <div className="relative flex flex-col w-full max-w-md max-h-[90dvh] overflow-hidden card-3d-hero rounded-3xl animate-modal-pop">
+        <WebCorner position="top-right" size={96} tint="silver" />
+        <WebCorner position="bottom-left" size={76} tint="red" />
         {!justCreated && (
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup"
-            className="absolute top-3.5 right-3.5 w-11 h-11 rounded-2xl flex items-center justify-center text-[#9AA6BF] hover:text-[#F4F6FB] hover:bg-white/8 transition-colors cursor-pointer"
+            className="absolute top-3 right-3 z-20 w-9 h-9 rounded-xl flex items-center justify-center text-[#9AA6BF] hover:text-[#F4F6FB] hover:bg-white/8 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         )}
 
-        <div className="space-y-1 pr-10">
-          <p className="text-[12px] font-normal text-[#60A5FA]">
-            {justCreated ? 'Room berhasil dibuat' : 'Bagikan room spin'}
-          </p>
-          <h2 id="share-room-title" className="text-[20px] font-bold text-[#E8EAF0] break-words leading-[1.3]">
-            {roomTitle}
-          </h2>
-          <p className="text-[12px] font-normal text-[#9AA0B0]">
-            Maksimal {maxParticipants} peserta
-            {typeof durationSeconds === 'number' && durationSeconds > 0
-              ? ` · Waktu daftar ${formatDurationLabel(durationSeconds)}`
-              : ''}
-          </p>
-        </div>
-
-        {/* Direct clickable Room Link */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9AA6BF]">
-              <Link2 className="w-3.5 h-3.5" />
-              <span>Link langsung ke room ini</span>
-            </span>
-            {!editingUrl && (
-              <button
-                type="button"
-                onClick={() => {
-                  setDraftUrl(webUrl);
-                  setEditingUrl(true);
-                }}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#60A5FA] hover:text-[#93C5FD] cursor-pointer"
-              >
-                <Pencil className="w-3 h-3" />
-                <span>Ubah domain</span>
-              </button>
+        {/* Scrollable compact info body */}
+        <div className="relative z-10 flex-1 min-h-0 overflow-y-auto custom-scroll p-4 pb-3 space-y-2.5">
+          <div className="space-y-0.5 pr-9">
+            <p className="inline-flex items-center gap-1.5 text-[11.5px] font-normal text-[#FF4D57]">
+              <SpiderEmblem size={13} color="#FF4D57" />
+              <span>{justCreated ? 'Room berhasil dibuat' : 'Bagikan room spin'}</span>
+            </p>
+            <h2 id="share-room-title" className="text-[18px] font-bold text-[#EEF2F7] break-words leading-[1.25]">
+              {roomTitle}
+            </h2>
+            <p className="text-[11.5px] font-normal text-[#9AA5BC] leading-snug">
+              Maks. {maxParticipants} peserta
+              {typeof durationSeconds === 'number' && durationSeconds > 0
+                ? ` · Waktu daftar ${formatDurationLabel(durationSeconds)}`
+                : ''}
+            </p>
+            {cleanPrize && (
+              <p className="text-[12.5px] font-bold text-[#FDE047] leading-snug">
+                Hadiah: {cleanPrize}
+              </p>
             )}
           </div>
 
-          {editingUrl ? (
-            <div className="flex gap-2">
-              <input
-                type="url"
-                value={draftUrl}
-                onChange={(e) => setDraftUrl(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleSaveUrl();
-                }}
-                placeholder="https://spinlistlucky.vercel.app"
-                aria-label="Domain web Vercel"
-                className="flex-1 min-w-0 h-11 px-3 rounded-xl input-3d text-xs font-mono text-[#F4F6FB] focus:outline-none focus:border-[#3B82F6]"
-              />
-              <button
-                type="button"
-                onClick={handleSaveUrl}
-                className="h-11 px-4 rounded-xl btn-3d-blue text-white text-xs font-bold shrink-0 cursor-pointer"
-              >
-                Simpan
-              </button>
+          {/* Direct clickable Room Link */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#9AA6BF]">
+                <Link2 className="w-3.5 h-3.5" />
+                <span>Link room</span>
+              </span>
+              {!editingUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftUrl(webUrl);
+                    setEditingUrl(true);
+                  }}
+                  className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#60A5FA] hover:text-[#93C5FD] cursor-pointer"
+                >
+                  <Pencil className="w-3 h-3" />
+                  <span>Ubah domain</span>
+                </button>
+              )}
             </div>
-          ) : (
-            <div className="px-4 py-3.5 rounded-2xl input-3d border-[#3B82F6]/35">
-              <p className="text-xs sm:text-sm font-mono font-semibold text-[#60A5FA] break-all leading-snug">
-                {directRoomUrl}
-              </p>
-            </div>
-          )}
+
+            {editingUrl ? (
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={draftUrl}
+                  onChange={(e) => setDraftUrl(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleSaveUrl();
+                  }}
+                  placeholder="https://spinlistlucky.vercel.app"
+                  aria-label="Domain web Vercel"
+                  className="flex-1 min-w-0 h-10 px-3 rounded-xl input-3d text-xs font-mono text-[#F4F6FB] focus:outline-none focus:border-[#3B82F6]"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveUrl}
+                  className="h-10 px-3.5 rounded-xl btn-3d-blue text-white text-xs font-bold shrink-0 cursor-pointer"
+                >
+                  Simpan
+                </button>
+              </div>
+            ) : (
+              <div className="px-3 py-2.5 rounded-xl input-3d border-[#3B82F6]/35">
+                <p className="text-[11.5px] sm:text-xs font-mono font-semibold text-[#60A5FA] break-all leading-snug">
+                  {directRoomUrl}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Copyable Share Text Preview */}
+          <div className="input-3d rounded-xl p-2.5 space-y-1">
+            <p className="text-[11px] font-semibold text-[#F4F6FB]">Isi teks yang disalin:</p>
+            <pre className="max-h-[126px] overflow-y-auto custom-scroll text-[11px] font-sans text-[#CBD5E1] whitespace-pre-wrap break-words leading-[1.4]">
+              {shareText}
+            </pre>
+          </div>
         </div>
 
-        {/* Updated Direct-Link Tutorial Preview */}
-        <div className="input-3d rounded-2xl p-4 space-y-2.5">
-          <p className="text-xs font-semibold text-[#F4F6FB]">Cara masuk untuk peserta:</p>
-          <ol className="text-xs text-[#CBD5E1] space-y-1.5 list-decimal list-inside leading-relaxed">
-            <li>
-              Langsung klik link:{' '}
-              <span className="font-mono text-[#60A5FA] break-all">{directRoomUrl}</span>
-            </li>
-            <li>
-              Ketik nama kamu lalu klik <span className="font-semibold text-[#F4F6FB]">Masuk List</span>
-            </li>
-          </ol>
-          <p className="text-[11px] text-[#9AA6BF]">
-            Tidak perlu memasukkan kode — 1 perangkat hanya bisa daftar 1 nama.
-          </p>
-        </div>
-
-        {/* Copy & Share actions */}
-        <div className="space-y-2.5 pt-1">
-          <div className="grid grid-cols-2 gap-2.5">
+        {/* Pinned Copy, Share & Enter actions (always visible without scrolling) */}
+        <div className="relative z-10 shrink-0 px-4 pt-2.5 pb-4 border-t border-white/10 bg-[#070B1C] space-y-2">
+          <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => void handleCopy()}
-              className="h-12 rounded-2xl btn-3d-dark text-[#E8EAF0] font-bold text-[15px] flex items-center justify-center gap-2 cursor-pointer"
+              className="h-11 rounded-xl btn-3d-dark text-[#E8EAF0] font-bold text-[14px] flex items-center justify-center gap-1.5 cursor-pointer"
             >
               {copied ? (
                 <>
@@ -217,7 +225,7 @@ export function ShareRoomModal({
             <button
               type="button"
               onClick={() => void handleShare()}
-              className="h-12 rounded-2xl btn-3d-blue text-white font-bold text-[15px] flex items-center justify-center gap-2 cursor-pointer"
+              className="h-11 rounded-xl btn-3d-blue text-white font-bold text-[14px] flex items-center justify-center gap-1.5 cursor-pointer"
             >
               {sharedDone ? (
                 <>
@@ -237,7 +245,7 @@ export function ShareRoomModal({
             <button
               type="button"
               onClick={onEnterRoom}
-              className="w-full h-12 rounded-2xl btn-3d-red text-white font-bold text-[16px] flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full h-11 rounded-xl btn-3d-red text-white font-bold text-[15px] flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>Masuk ke Room</span>
               <ArrowRight className="w-4 h-4" />
@@ -246,7 +254,7 @@ export function ShareRoomModal({
             <button
               type="button"
               onClick={onClose}
-              className="w-full h-10 rounded-2xl text-[#9AA0B0] hover:text-[#E8EAF0] hover:bg-white/6 font-normal text-[13px] transition-colors cursor-pointer"
+              className="w-full h-9 rounded-xl text-[#9AA0B0] hover:text-[#E8EAF0] hover:bg-white/6 font-normal text-[13px] transition-colors cursor-pointer"
             >
               Tutup
             </button>

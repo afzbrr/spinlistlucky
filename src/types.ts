@@ -2,6 +2,7 @@ import type { Timestamp } from 'firebase/firestore';
 
 export const DEFAULT_ROOM_ID = 'main';
 export const MAX_TITLE_LENGTH = 60;
+export const MAX_PRIZE_LENGTH = 60;
 export const MAX_NAME_LENGTH = 40;
 export const MAX_ID_LENGTH = 64;
 export const MIN_MAX_PARTICIPANTS = 2;
@@ -28,6 +29,7 @@ export type RoomStatus = 'idle' | 'running' | 'closed';
 export interface RoomData {
   id?: string;
   title: string;
+  prize?: string;
   roomCode?: string;
   maxParticipants?: number;
   participantCount?: number;

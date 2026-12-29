@@ -1,9 +1,10 @@
 import { memo, useMemo, useState, type FormEvent } from 'react';
-import { CheckCircle2, Lock, Search, Trash2, UserPlus, Users } from 'lucide-react';
+import { CheckCircle2, Lock, Search, Trash2, UserPlus } from 'lucide-react';
 import { MAX_NAME_LENGTH, type ParticipantData } from '../types';
 import { formatTimeHHMMSS } from '../utils/helpers';
 import { EmojiText } from './AppleEmoji';
 import { MiniWheelEmblem } from './MiniWheelEmblem';
+import { SpiderEmblem, WebCorner } from './SpiderMark';
 
 interface ParticipantPanelProps {
   participants: ParticipantData[];
@@ -44,14 +45,14 @@ const ParticipantRow = memo(function ParticipantRow({
       ? 'icon-box-3d-red text-white'
       : order % 3 === 2
         ? 'icon-box-3d-blue text-white'
-        : 'icon-box-3d-gold text-[#451A03]';
+        : 'icon-box-3d-silver text-[#070B1C]';
 
   return (
     <li
       className={`animate-row-pop flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl border transition-colors ${
         isRecent
-          ? 'bg-[#2563EB]/22 border-[#60A5FA]/50'
-          : 'bg-[#0C1428]/78 border-white/10 hover:border-white/22'
+          ? 'bg-[#1450C8]/26 border-[#60A5FA]/55'
+          : 'bg-[#091024]/88 border-[#E2E8F0]/12 hover:border-[#FF2E38]/40'
       }`}
     >
       <div className="flex items-center gap-3 min-w-0">
@@ -137,7 +138,9 @@ export const ParticipantPanel = memo(function ParticipantPanel({
   return (
     <div className="space-y-4">
       {/* Join Form Card */}
-      <div className="card-3d-hero rounded-3xl p-4 sm:p-5">
+      <div className="relative overflow-hidden card-3d-hero rounded-3xl p-4 sm:p-5">
+        <WebCorner position="top-right" size={86} tint="red" />
+        <div className="relative z-10">
         {myJoinedEntry ? (
           <div className="flex flex-col items-center justify-center py-3 text-center space-y-2">
             <div className="w-10 h-10 rounded-xl icon-box-3d-blue text-white flex items-center justify-center">
@@ -209,26 +212,28 @@ export const ParticipantPanel = memo(function ParticipantPanel({
               </p>
             )}
             {successMsg && !errorMsg && (
-              <p role="status" className="text-[13px] font-normal text-[#4ADE80] leading-[1.5]">
+              <p role="status" className="text-[13px] font-normal text-[#60A5FA] leading-[1.5]">
                 {successMsg}
               </p>
             )}
           </form>
         )}
+        </div>
       </div>
 
       {/* Realtime Participant List */}
-      <div className="card-3d rounded-3xl overflow-hidden">
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-white/10">
+      <div className="relative card-3d rounded-3xl overflow-hidden">
+        <WebCorner position="bottom-right" size={92} tint="silver" />
+        <div className="relative z-10 flex items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b web-divider">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-7 h-7 rounded-lg icon-box-3d-blue flex items-center justify-center text-white shrink-0">
-              <Users className="w-4 h-4" />
+            <span className="w-7 h-7 rounded-lg icon-box-3d-red flex items-center justify-center text-white shrink-0">
+              <SpiderEmblem size={16} color="#FFFFFF" />
             </span>
-            <h2 className="text-[16px] font-normal text-[#E8EAF0] leading-[1.5] truncate">
+            <h2 className="text-[16px] font-normal text-[#EEF2F7] leading-[1.5] truncate">
               Daftar Peserta
             </h2>
           </div>
-          <span className="font-mono tabular-nums text-[12px] font-normal text-[#9AA0B0] shrink-0">
+          <span className="font-mono tabular-nums text-[12px] font-normal text-[#9AA5BC] shrink-0">
             {participants.length}/{maxParticipants}
           </span>
         </div>

@@ -14,6 +14,7 @@ import {
 import {
   MAX_DURATION_SECONDS,
   MAX_MAX_PARTICIPANTS,
+  MAX_PRIZE_LENGTH,
   MAX_TITLE_LENGTH,
   MAX_TOTAL_WINNERS,
   MIN_DURATION_SECONDS,
@@ -22,11 +23,13 @@ import {
   type RoomStatus,
   type WinnerLogData,
 } from '../types';
-import { formatTimeHHMMSS, hashPin } from '../utils/helpers';
+import { formatTimeHHMMSS, hashPin, sanitizePrize } from '../utils/helpers';
+import { SpiderEmblem, WebCorner } from './SpiderMark';
 
 interface AdminPanelProps {
   isUnlocked: boolean;
   roomTitle: string;
+  prize?: string;
   roomCode: string;
   pinHash: string;
   status: RoomStatus;
@@ -45,7 +48,7 @@ interface AdminPanelProps {
   onResetList: () => Promise<void>;
   onResetDrawnCount: () => Promise<void>;
   onClearWinners: () => Promise<void>;
-  onUpdateRoomSettings: (title: string, maxParticipants: number, totalWinners: number) => Promise<void>;
+  onUpdateRoomSettings: (title: string, maxParticipants: number, totalWinners: number, prize: string) => Promise<void>;
   onChangePin: (newPin: string) => Promise<void>;
   onCloseModal?: () => void;
 }
@@ -65,6 +68,7 @@ function onlyDigits(val: string, maxLen: number): string {
 export function AdminPanel({
   isUnlocked,
   roomTitle,
+  prize = '',
   roomCode,
   pinHash,
   status,
@@ -95,6 +99,7 @@ export function AdminPanel({
   const [minutesInput, setMinutesInput] = useState(String(Math.floor(durationSeconds / 60)));
   const [secondsInput, setSecondsInput] = useState(String(durationSeconds % 60));
   const [editTitle, setEditTitle] = useState(roomTitle);
+  const [editPrize, setEditPrize] = useState(prize);
   const [editMaxInput, setEditMaxInput] = useState(String(maxParticipants));
   const [editWinnersInput, setEditWinnersInput] = useState(String(totalWinners));
   const [settingsError, setSettingsError] = useState<string | null>(null);
@@ -112,9 +117,10 @@ export function AdminPanel({
 
   useEffect(() => {
     setEditTitle(roomTitle);
+    setEditPrize(prize);
     setEditMaxInput(String(maxParticipants));
     setEditWinnersInput(String(totalWinners));
-  }, [roomTitle, maxParticipants, totalWinners]);
+  }, [roomTitle, prize, maxParticipants, totalWinners]);
 
   const parsedMinutes = Math.min(180, parseInt(minutesInput || '0', 10) || 0);
   const parsedSeconds = Math.min(59, parseInt(secondsInput || '0', 10) || 0);
@@ -141,7 +147,7 @@ export function AdminPanel({
       return;
     }
     setSettingsError(null);
-    await onUpdateRoomSettings(cleanTitle, parsedMax, parsedWinners);
+    await onUpdateRoomSettings(cleanTitle, parsedMax, parsedWinners, sanitizePrize(editPrize));
   };
 
   const handleUnlockSubmit = async (e: FormEvent) => {
@@ -181,14 +187,15 @@ export function AdminPanel({
 
   if (!isUnlocked) {
     return (
-      <div className="card-3d-hero rounded-3xl p-5 sm:p-6 space-y-5">
-        <div className="flex items-start justify-between gap-3">
+      <div className="relative overflow-hidden card-3d-hero rounded-3xl p-5 sm:p-6 space-y-5">
+        <WebCorner position="top-right" size={104} tint="silver" />
+        <div className="relative z-10 flex items-start justify-between gap-3">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 text-[#60A5FA]">
-              <Lock className="w-4 h-4" />
-              <h2 className="text-[16px] font-normal text-[#E8EAF0]">Akses Admin</h2>
+            <div className="flex items-center gap-2 text-[#FF4D57]">
+              <SpiderEmblem size={16} color="#FF4D57" />
+              <h2 className="text-[16px] font-normal text-[#EEF2F7]">Akses Admin</h2>
             </div>
-            <p className="text-[13px] font-normal text-[#9AA0B0] leading-[1.5]">
+            <p className="text-[13px] font-normal text-[#9AA5BC] leading-[1.5]">
               Masukkan PIN sederhana untuk reset daftar, timer, dan pengaturan room.
             </p>
           </div>
@@ -240,15 +247,17 @@ export function AdminPanel({
   }
 
   return (
-    <div className="card-3d-hero rounded-3xl p-5 sm:p-6 space-y-6">
+    <div className="relative overflow-hidden card-3d-hero rounded-3xl p-5 sm:p-6 space-y-6">
+      <WebCorner position="top-right" size={112} tint="silver" />
+      <WebCorner position="bottom-left" size={82} tint="red" />
       {/* Header */}
-      <div className="flex items-center justify-between gap-3 pb-4 border-b border-white/8">
+      <div className="relative z-10 flex items-center justify-between gap-3 pb-4 border-b web-divider">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#60A5FA] shrink-0" />
-            <h2 className="text-[16px] font-normal text-[#E8EAF0] truncate">Kontrol Admin</h2>
+            <ShieldCheck className="w-4 h-4 text-[#FF4D57] shrink-0" />
+            <h2 className="text-[16px] font-normal text-[#EEF2F7] truncate">Kontrol Admin</h2>
           </div>
-          <p className="text-[12px] font-normal text-[#9AA0B0] font-mono mt-0.5">Kode: {roomCode}</p>
+          <p className="text-[12px] font-normal text-[#9AA5BC] font-mono mt-0.5">Kode: {roomCode}</p>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -278,7 +287,7 @@ export function AdminPanel({
         <p className="text-sm font-semibold text-[#F4F6FB]">Pengaturan Room</p>
         <div className="space-y-2.5">
           <label className="block space-y-1">
-            <span className="text-xs text-[#9AA6BF]">Nama Room</span>
+            <span className="text-xs text-[#9AA5BC]">Nama Room</span>
             <input
               type="text"
               maxLength={MAX_TITLE_LENGTH}
@@ -287,7 +296,22 @@ export function AdminPanel({
                 setEditTitle(e.target.value);
                 setSettingsError(null);
               }}
-              className="w-full h-11 px-3.5 rounded-xl input-3d text-sm text-[#F4F6FB] focus:outline-none focus:border-[#3B82F6]"
+              className="w-full h-11 px-3.5 rounded-xl input-3d text-sm text-[#EEF2F7] focus:outline-none focus:border-[#3B82F6]"
+            />
+          </label>
+
+          <label className="block space-y-1">
+            <span className="text-xs text-[#9AA5BC]">Isi hadiah (saldo / daget)</span>
+            <input
+              type="text"
+              maxLength={MAX_PRIZE_LENGTH}
+              value={editPrize}
+              onChange={(e) => {
+                setEditPrize(e.target.value);
+                setSettingsError(null);
+              }}
+              placeholder="Contoh: saldo 5k atau daget 5k"
+              className="w-full h-11 px-3.5 rounded-xl input-3d text-sm text-[#EEF2F7] placeholder:text-[#6E7891] focus:outline-none focus:border-[#FF2E38]"
             />
           </label>
 

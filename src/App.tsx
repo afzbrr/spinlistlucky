@@ -22,7 +22,8 @@ import {
   type Query,
   type QuerySnapshot,
 } from 'firebase/firestore';
-import { Check, ChevronLeft, Copy, Crown, Disc3, Lock, RefreshCw, Share2, ShieldCheck, Users, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { Check, ChevronLeft, Copy, Crown, Disc3, Gift, Lock, RefreshCw, Share2, ShieldCheck, Users, Volume2, VolumeX, Wrench } from 'lucide-react';
+import spiderHeroHangImg from './assets/images/spider_hero_hang_1798536860621.jpg';
 import { AdminPanel } from './components/AdminPanel';
 import { EmojiText } from './components/AppleEmoji';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -31,6 +32,7 @@ import { MiniWheelEmblem } from './components/MiniWheelEmblem';
 import { OwnerPanel } from './components/OwnerPanel';
 import { ParticipantPanel } from './components/ParticipantPanel';
 import { ShareRoomModal } from './components/ShareRoomModal';
+import { SpiderEmblem, WebCorner } from './components/SpiderMark';
 import { SpinWheel } from './components/SpinWheel';
 import { StageBackdrop } from './components/StageBackdrop';
 import { TimerBanner } from './components/TimerBanner';
@@ -68,6 +70,7 @@ import {
   normalizeRoomId,
   pickRandomIndex,
   sanitizeDisplayName,
+  sanitizePrize,
 } from './utils/helpers';
 
 type MobileTab = 'list' | 'wheel' | 'admin';
@@ -177,6 +180,7 @@ function SpinListApp() {
     roomTitle: string;
     maxParticipants: number;
     durationSeconds: number;
+    prize?: string;
     justCreated: boolean;
   } | null>(null);
 
@@ -744,6 +748,7 @@ function SpinListApp() {
     const clampedMin = Math.max(MIN_DURATION_MINUTES, Math.min(MAX_DURATION_MINUTES, Math.ceil(clampedSec / 60)));
     const clampedMax = Math.max(MIN_MAX_PARTICIPANTS, Math.min(MAX_MAX_PARTICIPANTS, Math.round(input.maxParticipants)));
     const clampedWinners = Math.max(MIN_TOTAL_WINNERS, Math.min(MAX_TOTAL_WINNERS, Math.round(input.totalWinners)));
+    const cleanPrize = sanitizePrize(input.prize || '');
     const pinHash = await hashPin(input.pin);
 
     try {
@@ -792,6 +797,7 @@ function SpinListApp() {
         const startEndsMs = getNowMs() + clampedSec * 1000;
         tx.set(chosenRef, {
           title: input.title,
+          ...(cleanPrize ? { prize: cleanPrize } : {}),
           roomCode: numericRoomCode,
           maxParticipants: clampedMax,
           participantCount: 0,
@@ -838,6 +844,7 @@ function SpinListApp() {
         roomTitle: input.title,
         maxParticipants: clampedMax,
         durationSeconds: clampedSec,
+        prize: cleanPrize,
         justCreated: true,
       });
     } catch (error) {
@@ -1470,16 +1477,19 @@ function SpinListApp() {
   const handleUpdateRoomSettings = async (
     title: string,
     maxParticipants: number,
-    totalWinners: number
+    totalWinners: number,
+    prize: string
   ) => {
     if (!activeRoomId) return;
     setAdminBusy(true);
     try {
       const safeTitle = title.trim().slice(0, MAX_TITLE_LENGTH);
+      const safePrize = sanitizePrize(prize);
       const safeMax = Math.max(MIN_MAX_PARTICIPANTS, participants.length, Math.min(MAX_MAX_PARTICIPANTS, maxParticipants));
       const safeWinners = Math.max(MIN_TOTAL_WINNERS, Math.min(MAX_TOTAL_WINNERS, totalWinners));
       await updateDoc(doc(db, 'rooms', activeRoomId), {
         title: safeTitle,
+        prize: safePrize,
         maxParticipants: safeMax,
         totalWinners: safeWinners,
         updatedAt: serverTimestamp(),
@@ -1781,10 +1791,15 @@ function SpinListApp() {
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="show-logo-title text-[21px] sm:text-[24px] tracking-wide whitespace-nowrap truncate cursor-pointer"
+              className="inline-flex items-center gap-2 whitespace-nowrap truncate cursor-pointer"
             >
-              <span className="text-[#F8FAFC]">SPIN LIST</span>{' '}
-              <span className="text-[#FF2E4C]">LUCKY</span>
+              <span className="w-7 h-7 rounded-lg icon-box-3d-red flex items-center justify-center shrink-0">
+                <SpiderEmblem size={17} color="#FFFFFF" />
+              </span>
+              <span className="show-logo-title text-[20px] sm:text-[23px] tracking-wide">
+                <span className="text-[#F8FAFC]">SPIN LIST</span>{' '}
+                <span className="text-[#FF2E38]">LUCKY</span>
+              </span>
             </button>
           </div>
 
@@ -1799,6 +1814,7 @@ function SpinListApp() {
                     roomTitle: room.title,
                     maxParticipants: effectiveMaxParticipants,
                     durationSeconds: effectiveDurationSeconds,
+                    prize: room.prize || '',
                     justCreated: false,
                   })
                 }
@@ -1929,9 +1945,16 @@ function SpinListApp() {
             {/* Active Room Title & Clickable Digital Code Strip */}
             {roomReady && room && (
               <div className="space-y-1.5 animate-stage-in">
-                <p className="text-[13px] font-normal text-[#E8EAF0] text-right leading-[1.3] whitespace-nowrap">
-                  web dibuat oleh faiz +3721 @istamina
-                </p>
+                <div className="flex justify-end">
+                  <p className="inline-flex items-center gap-1.5 text-[10px] sm:text-[10.5px] font-medium tracking-[0.07em] text-[#CBD5E1] leading-none whitespace-nowrap">
+                    <span className="h-px w-3 bg-[#FF3B47]/80" aria-hidden="true" />
+                    <span>
+                      web dibuat oleh <span className="font-bold text-white">faiz</span>{' '}
+                      <span className="font-mono text-[#60A5FA]">+3721</span>{' '}
+                      <span className="font-semibold text-[#FF5A63]">@istamina</span>
+                    </span>
+                  </p>
+                </div>
                 <h1 className="font-bold text-[20px] text-[#E8EAF0] break-words leading-[1.3]">
                   <EmojiText text={room.title} size={20} />
                 </h1>
@@ -1967,6 +1990,12 @@ function SpinListApp() {
                     {effectiveTotalWinners} pemenang
                   </span>
                 </div>
+                {room.prize?.trim() && (
+                  <p className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#FDE047] leading-[1.4]">
+                    <Gift className="w-4 h-4 shrink-0" />
+                    <span>Hadiah: {room.prize.trim()}</span>
+                  </p>
+                )}
               </div>
             )}
 
@@ -2021,7 +2050,34 @@ function SpinListApp() {
                     />
                   </div>
 
-                  <div className="w-full card-3d-hero rounded-3xl px-2.5 py-5 sm:p-7 flex flex-col items-center gap-5 overflow-hidden">
+                  <div className="relative w-full card-3d-hero rounded-3xl px-2.5 py-5 sm:p-7 flex flex-col items-center gap-5 overflow-hidden">
+                    <WebCorner position="top-left" size={110} tint="red" />
+                    <WebCorner position="top-right" size={110} tint="blue" />
+                    <WebCorner position="bottom-left" size={82} tint="silver" />
+                    <WebCorner position="bottom-right" size={82} tint="silver" />
+                    {/* Photorealistic Hanging Spider-Man — Left (blends seamlessly onto dark card) */}
+                    <img
+                      src={spiderHeroHangImg}
+                      alt=""
+                      aria-hidden="true"
+                      draggable={false}
+                      loading="eager"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      className="pointer-events-none select-none absolute -left-4 sm:left-0 md:left-2 top-0 z-[6] w-[108px] sm:w-[144px] md:w-[168px] h-auto object-contain mix-blend-lighten opacity-95"
+                    />
+                    {/* Photorealistic Hanging Spider-Man — Right (mirrored, thread anchored at top edge) */}
+                    <img
+                      src={spiderHeroHangImg}
+                      alt=""
+                      aria-hidden="true"
+                      draggable={false}
+                      loading="eager"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      className="pointer-events-none select-none absolute -right-4 sm:right-0 md:right-2 top-0 z-[6] w-[98px] sm:w-[132px] md:w-[152px] h-auto object-contain mix-blend-lighten -scale-x-100 opacity-95"
+                    />
+                    <div className="relative z-10 w-full flex flex-col items-center gap-5">
                     <SpinWheel
                       participants={participants}
                       rotationDeg={wheelRotation}
@@ -2118,16 +2174,18 @@ function SpinListApp() {
                         </p>
                       )}
                     </div>
+                    </div>
                   </div>
 
                   {winnersSorted.length > 0 && (
-                    <div className="w-full card-3d-hero rounded-3xl overflow-hidden animate-stage-in">
-                      <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-white/10">
+                    <div className="relative w-full card-3d-hero rounded-3xl overflow-hidden animate-stage-in">
+                      <WebCorner position="top-right" size={96} tint="silver" />
+                      <div className="relative z-10 flex items-center justify-between gap-3 px-5 py-3 border-b web-divider">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span className="w-7 h-7 rounded-lg icon-box-3d-gold flex items-center justify-center shrink-0">
                             <Trophy3D size={19} variant="gold" />
                           </span>
-                          <h2 className="text-[16px] font-normal text-[#E8EAF0] leading-[1.5] truncate">
+                          <h2 className="text-[16px] font-normal text-[#EEF2F7] leading-[1.5] truncate">
                             Pemenang
                           </h2>
                         </div>
@@ -2260,6 +2318,7 @@ function SpinListApp() {
                     <AdminPanel
                       isUnlocked={isAdminUnlocked}
                       roomTitle={room.title}
+                      prize={room.prize || ''}
                       roomCode={effectiveRoomCode}
                       pinHash={room.pinHash}
                       status={room.status}
@@ -2316,8 +2375,8 @@ function SpinListApp() {
               onClick={() => setMobileTab('wheel')}
               className={`flex flex-col items-center justify-center gap-0.5 rounded-xl cursor-pointer ${
                 mobileTab === 'wheel'
-                  ? 'text-[#FF99AA] bg-[#FF2E4C]/25 border border-[#FF2E4C]/50'
-                  : 'text-[#9AA0B0] border border-transparent hover:bg-white/6'
+                  ? 'text-[#FFFFFF] bg-[#E62429]/30 border border-[#FF434D]/65'
+                  : 'text-[#9AA5BC] border border-transparent hover:bg-white/6'
               }`}
             >
               <Disc3 className={`w-4 h-4 ${isSpinning ? 'animate-spin' : ''}`} />
@@ -2329,8 +2388,8 @@ function SpinListApp() {
               onClick={() => setMobileTab('admin')}
               className={`flex flex-col items-center justify-center gap-0.5 rounded-xl cursor-pointer ${
                 mobileTab === 'admin'
-                  ? 'text-[#FDE047] bg-[#F59E0B]/22 border border-[#FACC15]/50'
-                  : 'text-[#9AA0B0] border border-transparent hover:bg-white/6'
+                  ? 'text-[#F8FAFC] bg-white/16 border border-[#E2E8F0]/55'
+                  : 'text-[#9AA5BC] border border-transparent hover:bg-white/6'
               }`}
             >
               <ShieldCheck className="w-4 h-4" />
@@ -2355,6 +2414,7 @@ function SpinListApp() {
             <AdminPanel
               isUnlocked={isAdminUnlocked}
               roomTitle={room.title}
+              prize={room.prize || ''}
               roomCode={effectiveRoomCode}
               pinHash={room.pinHash}
               status={room.status}
@@ -2389,6 +2449,7 @@ function SpinListApp() {
           roomCode={shareModalData.roomCode}
           maxParticipants={shareModalData.maxParticipants}
           durationSeconds={shareModalData.durationSeconds}
+          prize={shareModalData.prize}
           justCreated={shareModalData.justCreated}
           onEnterRoom={() => {
             const targetId = shareModalData.roomId;
@@ -2431,6 +2492,7 @@ function SpinListApp() {
           winnerOrderNumber={Math.min(effectiveTotalWinners, effectiveDrawnCount + 1)}
           totalWinners={effectiveTotalWinners}
           remainingSpins={Math.max(0, effectiveTotalWinners - (effectiveDrawnCount + 1))}
+          prize={room?.prize || ''}
           canRemove={activeWinnerStillInList}
           canSpinAgain={canSpinAgainAfterWinner && effectiveDrawnCount + 1 < effectiveTotalWinners}
           isHost={isAdminUnlocked}
@@ -2446,7 +2508,7 @@ function SpinListApp() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-18 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#1A2135] border border-[#3B82F6]/40 text-sm font-medium text-[#F4F6FB] shadow-[0_12px_32px_rgba(0,0,0,0.55)] whitespace-nowrap"
+          className="fixed bottom-18 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-[#0C142B] border border-[#E62429]/55 text-sm font-medium text-[#EEF2F7] shadow-[0_12px_32px_rgba(0,0,0,0.65)] whitespace-nowrap"
         >
           <EmojiText text={toast} size={16} />
         </div>
@@ -2461,8 +2523,10 @@ const MAINTENANCE_MODE = false;
 function MaintenanceScreen() {
   return (
     <div className="min-h-dvh flex items-center justify-center px-5 py-10">
-      <div className="w-full max-w-md card-3d-hero rounded-3xl p-6 sm:p-8 text-center space-y-5 animate-stage-in">
-        <div className="flex justify-center">
+      <div className="relative overflow-hidden w-full max-w-md card-3d-hero rounded-3xl p-6 sm:p-8 text-center space-y-5 animate-stage-in">
+        <WebCorner position="top-left" size={102} tint="red" />
+        <WebCorner position="top-right" size={102} tint="blue" />
+        <div className="relative z-10 flex justify-center">
           <MiniWheelEmblem size={88} />
         </div>
 
@@ -2473,9 +2537,17 @@ function MaintenanceScreen() {
               <span className="show-logo-red">LUCKY</span>
             </span>
           </h1>
-          <p className="text-[13px] font-normal text-[#E8EAF0] leading-[1.5]">
-            web dibuat oleh faiz +3721 @istamina
-          </p>
+          <div className="flex justify-center pt-0.5">
+            <p className="inline-flex items-center gap-2 text-[10.5px] sm:text-[11px] font-medium tracking-[0.08em] text-[#CBD5E1] leading-none">
+              <span className="h-px w-4 bg-gradient-to-r from-transparent to-[#FF3B47]/80" aria-hidden="true" />
+              <span>
+                web dibuat oleh <span className="font-bold text-white">faiz</span>{' '}
+                <span className="font-mono text-[#60A5FA]">+3721</span>{' '}
+                <span className="font-semibold text-[#FF5A63]">@istamina</span>
+              </span>
+              <span className="h-px w-4 bg-gradient-to-l from-transparent to-[#3B82F6]/80" aria-hidden="true" />
+            </p>
+          </div>
         </div>
 
         <div className="rounded-2xl bg-[#0B1020] border border-white/10 px-5 py-4 flex flex-col items-center gap-3">

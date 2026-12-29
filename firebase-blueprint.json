@@ -11,6 +11,12 @@
           "maxLength": 60,
           "description": "Custom room display name."
         },
+        "prize": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60,
+          "description": "Optional prize label displayed in the room and shared link message (e.g. saldo 5k, daget 5k)."
+        },
         "roomCode": {
           "type": "string",
           "minLength": 4,

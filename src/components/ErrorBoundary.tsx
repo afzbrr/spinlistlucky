@@ -46,19 +46,19 @@ export class ErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="min-h-dvh bg-[#0B0E17] text-[#F4F6FB] flex items-center justify-center p-6">
-          <div className="w-full max-w-md bg-[#121726] border border-white/10 rounded-3xl p-6 text-center space-y-5">
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-[#EF4444]/18 text-[#F87171] flex items-center justify-center">
+        <div className="min-h-dvh bg-[#040814] text-[#EEF2F7] flex items-center justify-center p-6">
+          <div className="relative overflow-hidden w-full max-w-md card-3d-hero rounded-3xl p-6 text-center space-y-5">
+            <div className="w-12 h-12 mx-auto rounded-2xl icon-box-3d-red text-white flex items-center justify-center">
               <TriangleAlert className="w-6 h-6" />
             </div>
             <div className="space-y-2">
               <h1 className="text-xl font-bold tracking-tight">Oops, ada kendala</h1>
-              <p className="text-sm text-[#9AA6BF] leading-relaxed">{friendly}</p>
+              <p className="text-sm text-[#9AA5BC] leading-relaxed">{friendly}</p>
             </div>
             <button
               type="button"
               onClick={this.handleReload}
-              className="w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#3B82F6] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full h-12 rounded-2xl btn-3d-red text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               <RefreshCw className="w-4 h-4" />
               Muat Ulang

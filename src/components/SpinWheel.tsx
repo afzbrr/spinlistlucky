@@ -17,10 +17,10 @@ function truncateLabel(text: string, maxChars: number): string {
 }
 
 const SLICE_PALETTE_PAIRS = [
-  { c0: '#4C0519', c1: '#DC2626', c2: '#FF4D67' },
-  { c0: '#0F1E4A', c1: '#1D4ED8', c2: '#3B82F6' },
-  { c0: '#5C0B1C', c1: '#E11D48', c2: '#FB7185' },
-  { c0: '#0C2454', c1: '#2563EB', c2: '#60A5FA' },
+  { c0: '#5C080E', c1: '#E62429', c2: '#FF434D' },
+  { c0: '#081845', c1: '#1450C8', c2: '#3B82F6' },
+  { c0: '#4A0710', c1: '#CC1D26', c2: '#F43F5E' },
+  { c0: '#0A225A', c1: '#1D4ED8', c2: '#60A5FA' },
 ];
 
 const BULB_COUNT = 24;
@@ -206,16 +206,16 @@ export const SpinWheel = memo(function SpinWheel({
       ctx.fillStyle = bezelGrad;
       ctx.fill();
 
-      // Outer gold trim ring
-      ctx.lineWidth = 2.2;
-      ctx.strokeStyle = '#FACC15';
+      // Outer silver-white trim ring (Spider-Man web rim)
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = '#E2E8F0';
       ctx.stroke();
 
-      // Inner gold bevel ring framing slices
+      // Inner crimson trim ring framing slices
       ctx.beginPath();
       ctx.arc(cx, cy, wheelRadius + 2, 0, Math.PI * 2);
       ctx.lineWidth = 2.6;
-      ctx.strokeStyle = '#F59E0B';
+      ctx.strokeStyle = '#E62429';
       ctx.stroke();
 
       const realCount = list.length;
@@ -245,10 +245,22 @@ export const SpinWheel = memo(function SpinWheel({
         ctx.fillStyle = sliceGrad;
         ctx.fill();
 
-        // Crisp golden divider line between segments
-        ctx.lineWidth = drawCount > 80 ? 0.7 : drawCount > 36 ? 1.2 : 2;
-        ctx.strokeStyle = drawCount > 60 ? 'rgba(250, 204, 21, 0.55)' : 'rgba(250, 204, 21, 0.88)';
+        // Crisp silver spider-web divider line between segments
+        ctx.lineWidth = drawCount > 80 ? 0.7 : drawCount > 36 ? 1.15 : 1.9;
+        ctx.strokeStyle = drawCount > 60 ? 'rgba(241, 245, 249, 0.5)' : 'rgba(241, 245, 249, 0.88)';
         ctx.stroke();
+
+        // Subtle concentric web arcs inside each slice
+        if (drawCount <= 48) {
+          ctx.lineWidth = 0.85;
+          ctx.strokeStyle = 'rgba(241, 245, 249, 0.22)';
+          ctx.beginPath();
+          ctx.arc(0, 0, wheelRadius * 0.42, start, end);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, wheelRadius * 0.7, start, end);
+          ctx.stroke();
+        }
 
         // Labels (14px bold for readable participant names)
         if (realCount === 1) {
@@ -473,7 +485,7 @@ export const SpinWheel = memo(function SpinWheel({
               style={{
                 left: b.left,
                 top: b.top,
-                background: '#FEF08A',
+                background: '#F8FAFC',
               }}
             />
           ))}
@@ -486,42 +498,129 @@ export const SpinWheel = memo(function SpinWheel({
               style={{
                 left: b.left,
                 top: b.top,
-                background: '#93C5FD',
+                background: '#FF3B47',
               }}
             />
           ))}
         </div>
       </div>
 
-      {/* Stationary Layered 3D Center Machine Hub Button */}
+      {/* Stationary Movie-Grade Metallic 3D Spider Crest Center Hub (stays upright while wheel spins) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute z-25 w-[21%] h-[21%] min-w-[60px] min-h-[60px] max-w-[78px] max-h-[78px] rounded-full flex items-center justify-center"
+        className="pointer-events-none absolute z-25 w-[24%] h-[24%] min-w-[72px] min-h-[72px] max-w-[92px] max-h-[92px] rounded-full flex items-center justify-center"
         style={{
-          background: 'linear-gradient(145deg, #FEF08A 0%, #D97706 55%, #78350F 100%)',
-          boxShadow: '0 4px 10px rgba(0, 0, 0, 0.55)',
-          padding: '4px',
+          background: 'conic-gradient(from 210deg, #F8FAFC 0%, #94A3B8 18%, #334155 36%, #E2E8F0 52%, #1E293B 72%, #CBD5E1 88%, #F8FAFC 100%)',
+          boxShadow: '0 8px 22px rgba(0, 0, 0, 0.8), 0 0 0 1.5px rgba(255,255,255,0.18)',
+          padding: '3.5px',
         }}
       >
         <div
           className="w-full h-full rounded-full flex items-center justify-center"
           style={{
-            background: '#090F1E',
-            padding: '3px',
+            background:
+              participants.length === 0
+                ? 'linear-gradient(155deg, #334155 0%, #0F172A 100%)'
+                : 'linear-gradient(155deg, #FF3B47 0%, #B91C1C 45%, #1E3A8A 100%)',
+            padding: '2.5px',
           }}
         >
-          <div
-            className="w-full h-full rounded-full flex items-center justify-center"
-            style={{
-              background:
-                participants.length === 0
-                  ? 'radial-gradient(circle at 32% 28%, #475569 0%, #1E293B 68%, #020617 100%)'
-                  : 'radial-gradient(circle at 32% 28%, #FF99AA 0%, #FF2E4C 36%, #991B1B 84%, #450A0A 100%)',
-            }}
-          >
-            <span className="text-[12px] font-bold text-white tracking-wide leading-none">
-              {participants.length === 0 ? 'Kosong' : 'Lucky'}
-            </span>
+          <div className="w-full h-full rounded-full overflow-hidden bg-[#060A16] flex items-center justify-center">
+            <svg viewBox="0 0 120 120" className="w-full h-full" fill="none">
+              <defs>
+                <radialGradient id="sp-core-bg" cx="50%" cy="38%" r="65%">
+                  <stop offset="0%" stopColor={participants.length === 0 ? '#1E293B' : '#7F1D1D'} />
+                  <stop offset="48%" stopColor="#0C142B" />
+                  <stop offset="100%" stopColor="#030611" />
+                </radialGradient>
+                <linearGradient id="sp-metal-red-l" x1="25" y1="20" x2="60" y2="95" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#FF5A63" />
+                  <stop offset="45%" stopColor="#E62429" />
+                  <stop offset="100%" stopColor="#7F1D1D" />
+                </linearGradient>
+                <linearGradient id="sp-metal-red-r" x1="95" y1="20" x2="60" y2="95" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#DC2626" />
+                  <stop offset="55%" stopColor="#991B1B" />
+                  <stop offset="100%" stopColor="#450A0A" />
+                </linearGradient>
+                <linearGradient id="sp-chrome" x1="20" y1="15" x2="100" y2="105" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#FFFFFF" />
+                  <stop offset="30%" stopColor="#CBD5E1" />
+                  <stop offset="65%" stopColor="#64748B" />
+                  <stop offset="100%" stopColor="#E2E8F0" />
+                </linearGradient>
+                <linearGradient id="sp-glass" x1="60" y1="0" x2="60" y2="62" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.22" />
+                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+
+              {/* Recessed midnight carbon dial */}
+              <circle cx="60" cy="60" r="60" fill="url(#sp-core-bg)" />
+
+              {/* Precision micro-engraved spider web grid */}
+              <g stroke="#CBD5E1" strokeWidth="0.65" opacity="0.22">
+                <line x1="60" y1="0" x2="60" y2="120" />
+                <line x1="0" y1="60" x2="120" y2="60" />
+                <line x1="17" y1="17" x2="103" y2="103" />
+                <line x1="103" y1="17" x2="17" y2="103" />
+                <line x1="60" y1="60" x2="36" y2="4" />
+                <line x1="60" y1="60" x2="84" y2="4" />
+                <line x1="60" y1="60" x2="116" y2="36" />
+                <line x1="60" y1="60" x2="116" y2="84" />
+                <line x1="60" y1="60" x2="84" y2="116" />
+                <line x1="60" y1="60" x2="36" y2="116" />
+                <line x1="60" y1="60" x2="4" y2="84" />
+                <line x1="60" y1="60" x2="4" y2="36" />
+                <circle cx="60" cy="60" r="22" />
+                <circle cx="60" cy="60" r="36" />
+                <circle cx="60" cy="60" r="50" />
+              </g>
+
+              {/* Outer brushed-chrome bezel ticks */}
+              <g stroke="#E2E8F0" strokeWidth="1.4" opacity="0.55" strokeLinecap="round">
+                <line x1="60" y1="4" x2="60" y2="8" />
+                <line x1="60" y1="112" x2="60" y2="116" />
+                <line x1="4" y1="60" x2="8" y2="60" />
+                <line x1="112" y1="60" x2="116" y2="60" />
+              </g>
+
+              {/* Razor-Sharp Cinematic Metallic Spider Crest */}
+              <g stroke="#030712" strokeWidth="1.2" strokeLinejoin="round">
+                {/* Left upper swept-back blade legs */}
+                <path d="M55 48 L39 36 L31 15 L36 33 L53 45 Z" fill="url(#sp-chrome)" />
+                <path d="M53 53 L28 45 L16 26 L31 41 L52 49 Z" fill="url(#sp-chrome)" />
+                {/* Left lower swept blade legs */}
+                <path d="M52 59 L28 67 L17 89 L32 71 L53 63 Z" fill="url(#sp-chrome)" />
+                <path d="M55 66 L39 81 L32 104 L43 84 L57 70 Z" fill="url(#sp-chrome)" />
+
+                {/* Right upper swept-back blade legs */}
+                <path d="M65 48 L81 36 L89 15 L84 33 L67 45 Z" fill="url(#sp-chrome)" />
+                <path d="M67 53 L92 45 L104 26 L89 41 L68 49 Z" fill="url(#sp-chrome)" />
+                {/* Right lower swept blade legs */}
+                <path d="M68 59 L92 67 L103 89 L88 71 L67 63 Z" fill="url(#sp-chrome)" />
+                <path d="M65 66 L81 81 L88 104 L77 84 L63 70 Z" fill="url(#sp-chrome)" />
+
+                {/* Faceted 3D Crimson Armored Spider Thorax & Abdomen */}
+                {/* Head/Thorax left & right facets */}
+                <path d="M60 36 L52 45 L53 56 L60 59 Z" fill="url(#sp-metal-red-l)" />
+                <path d="M60 36 L68 45 L67 56 L60 59 Z" fill="url(#sp-metal-red-r)" />
+                {/* Mandible fangs */}
+                <path d="M56 38 L53 31 L59 37 Z" fill="#F8FAFC" />
+                <path d="M64 38 L67 31 L61 37 Z" fill="#CBD5E1" />
+                {/* Abdomen left & right diamond facets */}
+                <path d="M60 61 L51 67 L54 81 L60 90 Z" fill="url(#sp-metal-red-l)" />
+                <path d="M60 61 L69 67 L66 81 L60 90 Z" fill="url(#sp-metal-red-r)" />
+                {/* Sharp center metallic ridge highlight */}
+                <path d="M60 38 L60 88" stroke="#FFFFFF" strokeWidth="0.9" opacity="0.55" />
+              </g>
+
+              {/* Subtle royal-blue inner rim arc */}
+              <circle cx="60" cy="60" r="56.5" stroke="#3B82F6" strokeWidth="1" opacity="0.38" />
+
+              {/* Curved sapphire glass dome reflection */}
+              <path d="M8 52 C14 18 42 4 60 4 C78 4 106 18 112 52 C92 40 76 36 60 36 C44 36 28 40 8 52 Z" fill="url(#sp-glass)" />
+            </svg>
           </div>
         </div>
       </div>
@@ -531,35 +630,49 @@ export const SpinWheel = memo(function SpinWheel({
         <div
           key={flashKey}
           aria-hidden="true"
-          className="pointer-events-none absolute -inset-1 z-25 rounded-full border-4 border-[#FEF08A] animate-winner-flash"
+          className="pointer-events-none absolute -inset-1 z-25 rounded-full border-4 border-[#F8FAFC] animate-winner-flash"
         />
       )}
 
-      {/* 3D Sculpted Gold Triangle Pointer at 12 o'clock */}
+      {/* Sleek Armored Chrome & Crimson Fang Pointer at 12 o'clock */}
       <div
-        className="absolute -top-3 left-1/2 -translate-x-1/2 z-30 pointer-events-none"
+        className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 pointer-events-none"
         aria-hidden="true"
       >
-        <svg width="38" height="44" viewBox="0 0 44 52" fill="none">
+        <svg width="42" height="50" viewBox="0 0 48 58" fill="none">
           <defs>
-            <linearGradient id="ptr-gold-l" x1="6" y1="6" x2="22" y2="48" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#FEF9C3" />
-              <stop offset="45%" stopColor="#FACC15" />
-              <stop offset="100%" stopColor="#B45309" />
+            <linearGradient id="ptr-chrome-frame" x1="24" y1="2" x2="24" y2="56" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FFFFFF" />
+              <stop offset="48%" stopColor="#94A3B8" />
+              <stop offset="100%" stopColor="#334155" />
             </linearGradient>
-            <linearGradient id="ptr-gold-r" x1="38" y1="6" x2="22" y2="48" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#F59E0B" />
-              <stop offset="100%" stopColor="#78350F" />
+            <linearGradient id="ptr-crimson-l" x1="8" y1="8" x2="24" y2="52" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FF5A63" />
+              <stop offset="50%" stopColor="#E62429" />
+              <stop offset="100%" stopColor="#7F1D1D" />
+            </linearGradient>
+            <linearGradient id="ptr-crimson-r" x1="40" y1="8" x2="24" y2="52" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#B91C1C" />
+              <stop offset="100%" stopColor="#450A0A" />
             </linearGradient>
           </defs>
+          {/* Metallic spearhead bezel */}
           <path
-            d="M22 49L4.5 14C2.4 9.6 5.6 4 10.6 4H33.4C38.4 4 41.6 9.6 39.5 14L22 49Z"
-            fill="#451A03"
+            d="M24 55 L5 13 L15 4 H33 L43 13 L24 55 Z"
+            fill="url(#ptr-chrome-frame)"
+            stroke="#030712"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
           />
-          <path d="M22 45L8.2 15.5C6.8 12.6 8.9 7.5 12.2 7.5H22V45Z" fill="url(#ptr-gold-l)" />
-          <path d="M22 45L35.8 15.5C37.2 12.6 35.1 7.5 31.8 7.5H22V45Z" fill="url(#ptr-gold-r)" />
-          <circle cx="22" cy="14.5" r="5.5" fill="#FF2E4C" stroke="#FEF08A" strokeWidth="2.2" />
-          <circle cx="20.4" cy="13" r="1.8" fill="#FFFFFF" opacity="0.9" />
+          {/* Left crimson facet */}
+          <path d="M24 49 L9.5 14 L16.5 7.5 H24 V49 Z" fill="url(#ptr-crimson-l)" />
+          {/* Right crimson facet */}
+          <path d="M24 49 L38.5 14 L31.5 7.5 H24 V49 Z" fill="url(#ptr-crimson-r)" />
+          {/* Center glowing spine ridge */}
+          <path d="M24 7.5 L24 49" stroke="#FFFFFF" strokeWidth="1.1" opacity="0.65" />
+          {/* Top royal-blue rivet core */}
+          <polygon points="24,10 29,15 24,20 19,15" fill="#0B1120" stroke="#E2E8F0" strokeWidth="1.3" />
+          <polygon points="24,12.2 26.8,15 24,17.8 21.2,15" fill="#3B82F6" />
         </svg>
       </div>
     </div>

@@ -6,21 +6,21 @@
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-canvas: #070B18;
-  --color-surface: #141828;
-  --color-surface-raised: #1B2238;
-  --color-ink: #E8EAF0;
-  --color-ink-muted: #9AA0B0;
-  --color-ink-subtle: #9AA0B0;
-  --color-accent: #FF2E4C;
-  --color-brand-blue: #2563EB;
+  --color-canvas: #040814;
+  --color-surface: #0C142B;
+  --color-surface-raised: #131E3E;
+  --color-ink: #EEF2F7;
+  --color-ink-muted: #9AA5BC;
+  --color-ink-subtle: #9AA5BC;
+  --color-accent: #E62429;
+  --color-brand-blue: #1450C8;
   --color-gold: #FACC15;
 }
 
 @layer base {
   html {
-    background-color: #070B18;
-    color: #E8EAF0;
+    background-color: #040814;
+    color: #EEF2F7;
     font-family: var(--font-sans);
     font-size: 16px;
     line-height: 1.5;
@@ -29,13 +29,29 @@
   }
 
   body {
-    /* Pure static midnight gradient with subtle red (bottom-left) & blue (top-right) tint. ZERO animation, ZERO fixed layers! */
-    background-color: #070B18;
+    /* Full Spider-Man midnight suit canvas + crisp woven diamond mesh + bold crimson & royal-blue lighting. Zero animation! */
+    background-color: #040814;
     background-image:
-      radial-gradient(ellipse 65% 50% at 88% 8%, rgba(37, 99, 235, 0.22) 0%, transparent 70%),
-      radial-gradient(ellipse 60% 48% at 10% 92%, rgba(220, 38, 38, 0.16) 0%, transparent 70%),
-      linear-gradient(180deg, #090E20 0%, #070B18 55%, #060914 100%);
-    color: #E8EAF0;
+      radial-gradient(ellipse 68% 48% at 92% 4%, rgba(20, 80, 200, 0.36) 0%, transparent 68%),
+      radial-gradient(ellipse 64% 48% at 8% 12%, rgba(230, 36, 41, 0.24) 0%, transparent 62%),
+      radial-gradient(ellipse 66% 52% at 6% 96%, rgba(230, 36, 41, 0.34) 0%, transparent 68%),
+      radial-gradient(ellipse 60% 46% at 94% 92%, rgba(20, 80, 200, 0.26) 0%, transparent 66%),
+      repeating-linear-gradient(
+        45deg,
+        rgba(226, 232, 240, 0.036) 0px,
+        rgba(226, 232, 240, 0.036) 1px,
+        transparent 1px,
+        transparent 16px
+      ),
+      repeating-linear-gradient(
+        -45deg,
+        rgba(230, 36, 41, 0.026) 0px,
+        rgba(230, 36, 41, 0.026) 1px,
+        transparent 1px,
+        transparent 16px
+      ),
+      linear-gradient(180deg, #070C20 0%, #040814 55%, #06091A 100%);
+    color: #EEF2F7;
     min-height: 100dvh;
     line-height: 1.5;
     overflow-x: clip;
@@ -77,12 +93,12 @@
 }
 
 .show-logo-red {
-  color: #FF2E4C;
+  color: #FF2E38;
   text-shadow:
     0 3px 0 #991B1B,
     0 6px 0 #450A0A,
-    0 0 18px rgba(255, 46, 76, 0.78),
-    0 0 42px rgba(239, 68, 68, 0.45);
+    0 0 18px rgba(230, 36, 41, 0.85),
+    0 0 40px rgba(230, 36, 41, 0.42);
 }
 
 /* Digital scoreboard glow ONLY for the timer countdown digits */
@@ -90,7 +106,7 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
-  text-shadow: 0 0 10px rgba(255, 46, 76, 0.55);
+  text-shadow: 0 0 10px rgba(255, 46, 56, 0.62);
 }
 
 /* Room code monospace — NO glow */
@@ -101,58 +117,97 @@
 }
 
 /* ============================================================
-   LIGHTWEIGHT CARDS & SURFACES
-   Solid/translucent dark fills, NO backdrop-filter blur,
-   minimal single-layer shadow, crisp subtle top rim edge.
+   SPIDER-MAN SUIT CARDS & SURFACES
+   Deep midnight navy woven fills, crisp crimson/royal-blue/silver
+   bevels, ZERO backdrop-filter blur, ZERO idle animations!
    ============================================================ */
 .card-3d {
-  background: rgba(20, 24, 40, 0.92);
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  border-top-color: rgba(255, 255, 255, 0.22);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+  background-color: #0B1228;
+  background-image:
+    radial-gradient(ellipse 85% 45% at 100% 0%, rgba(20, 80, 200, 0.16) 0%, transparent 65%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(226, 232, 240, 0.02) 0px,
+      rgba(226, 232, 240, 0.02) 1px,
+      transparent 1px,
+      transparent 14px
+    );
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  border-top-color: rgba(248, 250, 252, 0.32);
+  border-bottom-color: rgba(230, 36, 41, 0.36);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.44);
 }
 
 .card-3d-hero {
-  background: rgba(20, 25, 44, 0.94);
-  border: 1px solid rgba(96, 165, 250, 0.24);
-  border-top-color: rgba(255, 255, 255, 0.28);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.36);
+  background-color: #0C132C;
+  background-image:
+    radial-gradient(ellipse 75% 45% at 0% 0%, rgba(230, 36, 41, 0.18) 0%, transparent 62%),
+    radial-gradient(ellipse 75% 45% at 100% 100%, rgba(20, 80, 200, 0.2) 0%, transparent 62%),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(226, 232, 240, 0.022) 0px,
+      rgba(226, 232, 240, 0.022) 1px,
+      transparent 1px,
+      transparent 14px
+    );
+  border: 1px solid rgba(230, 36, 41, 0.46);
+  border-top-color: rgba(248, 250, 252, 0.46);
+  border-right-color: rgba(59, 130, 246, 0.44);
+  border-bottom-color: rgba(20, 80, 200, 0.48);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
 }
 
-/* Solid sticky header — ZERO backdrop-filter blur */
+/* Solid sticky Spider-Man suit header — ZERO backdrop-filter blur */
 .header-3d {
-  background: #0A0F20;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  background-color: #070B1C;
+  background-image:
+    linear-gradient(90deg, rgba(230, 36, 41, 0.22) 0%, transparent 32%, transparent 68%, rgba(20, 80, 200, 0.24) 100%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(226, 232, 240, 0.024) 0px,
+      rgba(226, 232, 240, 0.024) 1px,
+      transparent 1px,
+      transparent 12px
+    );
+  border-bottom: 1px solid rgba(226, 232, 240, 0.14);
 }
 
+/* Spider-Man suit tricolor stripe (crimson red -> web white -> royal blue) */
 .header-neon-line {
   background: linear-gradient(
     90deg,
-    #DC2626 0%,
-    #FACC15 24%,
-    #3B82F6 50%,
-    #FF2E4C 76%,
-    #2563EB 100%
+    #B91C1C 0%,
+    #FF2E38 28%,
+    #F8FAFC 50%,
+    #2563EB 72%,
+    #1450C8 100%
   );
 }
 
-/* Solid floating bottom dock — ZERO backdrop-filter blur */
+/* Subtle horizontal silver-red-blue web divider inside cards */
+.web-divider {
+  border-color: rgba(226, 232, 240, 0.14);
+}
+
+/* Solid floating Spider-Man suit bottom dock — ZERO backdrop-filter blur */
 .nav-3d-dock {
-  background: #0E1324;
-  border: 1px solid rgba(148, 163, 184, 0.24);
-  border-top-color: rgba(255, 255, 255, 0.26);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  background-color: #090F24;
+  background-image: linear-gradient(90deg, rgba(20, 80, 200, 0.18) 0%, rgba(12, 18, 40, 0.96) 45%, rgba(230, 36, 41, 0.2) 100%);
+  border: 1px solid rgba(226, 232, 240, 0.22);
+  border-top-color: rgba(248, 250, 252, 0.36);
+  border-bottom-color: rgba(230, 36, 41, 0.42);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.56);
 }
 
 /* Modal overlay — solid dark dim, ZERO backdrop-filter blur */
 .modal-glass-backdrop {
-  background: rgba(5, 8, 18, 0.86);
+  background: rgba(3, 6, 16, 0.88);
 }
 
-/* Recessed input wells (no box-shadow transitions) */
+/* Recessed Spider-Man suit input wells */
 .input-3d {
-  background: #090D1A;
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: #070C1B;
+  border: 1px solid rgba(148, 163, 184, 0.28);
 }
 
 .input-3d:focus {
@@ -160,38 +215,43 @@
 }
 
 .input-3d-red:focus {
-  border-color: #FF2E4C;
+  border-color: #FF2E38;
 }
 
 .pill-3d {
-  background: #1A2238;
-  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: #141E3D;
+  border: 1px solid rgba(226, 232, 240, 0.28);
 }
 
 .icon-box-3d-red {
-  background: linear-gradient(160deg, #EF4444 0%, #991B1B 100%);
-  border: 1px solid rgba(254, 202, 202, 0.34);
+  background: linear-gradient(160deg, #FF434D 0%, #E62429 52%, #8F1016 100%);
+  border: 1px solid rgba(248, 250, 252, 0.48);
 }
 
 .icon-box-3d-blue {
-  background: linear-gradient(160deg, #3B82F6 0%, #1E3A8A 100%);
-  border: 1px solid rgba(191, 219, 254, 0.34);
+  background: linear-gradient(160deg, #3B82F6 0%, #1450C8 55%, #0C2A6E 100%);
+  border: 1px solid rgba(241, 245, 249, 0.46);
+}
+
+.icon-box-3d-silver {
+  background: linear-gradient(160deg, #F8FAFC 0%, #CBD5E1 52%, #64748B 100%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
 }
 
 .icon-box-3d-gold {
   background: linear-gradient(160deg, #FACC15 0%, #B45309 100%);
-  border: 1px solid rgba(254, 240, 138, 0.45);
+  border: 1px solid rgba(254, 240, 138, 0.55);
 }
 
 /* ============================================================
-   TACTILE 3D PUSH BUTTONS
+   TACTILE 3D SPIDER-MAN PUSH BUTTONS
    Static shadow at rest, transform-only press response!
    NO infinite pulse or shimmer animations!
    ============================================================ */
 .btn-3d-red {
-  background: linear-gradient(180deg, #FF4D67 0%, #DC2626 60%, #991B1B 100%);
-  border: 1px solid rgba(254, 202, 202, 0.42);
-  box-shadow: 0 4px 0 #6B1111;
+  background: linear-gradient(180deg, #FF434D 0%, #E62429 56%, #991B1B 100%);
+  border: 1px solid rgba(248, 250, 252, 0.54);
+  box-shadow: 0 4px 0 #5C0A0F;
   transition: transform 90ms ease-out, opacity 120ms ease;
 }
 
@@ -204,9 +264,9 @@
 }
 
 .btn-3d-blue {
-  background: linear-gradient(180deg, #60A5FA 0%, #2563EB 60%, #1E3A8A 100%);
-  border: 1px solid rgba(191, 219, 254, 0.42);
-  box-shadow: 0 4px 0 #172554;
+  background: linear-gradient(180deg, #3B82F6 0%, #1450C8 56%, #0C2E78 100%);
+  border: 1px solid rgba(241, 245, 249, 0.54);
+  box-shadow: 0 4px 0 #071B47;
   transition: transform 90ms ease-out, opacity 120ms ease;
 }
 
@@ -215,14 +275,18 @@
 }
 
 .btn-3d-blue:disabled {
-  box-shadow: 0 2px 0 rgba(23, 37, 84, 0.65);
+  box-shadow: 0 2px 0 rgba(9, 30, 78, 0.65);
 }
 
 .btn-3d-dark {
-  background: linear-gradient(180deg, #243050 0%, #131B32 100%);
-  border: 1px solid rgba(148, 163, 184, 0.24);
-  box-shadow: 0 3px 0 #070B16;
+  background: linear-gradient(180deg, #1A274A 0%, #0D152E 100%);
+  border: 1px solid rgba(226, 232, 240, 0.28);
+  box-shadow: 0 3px 0 #040712;
   transition: transform 90ms ease-out, opacity 120ms ease;
+}
+
+.btn-3d-dark:hover:not(:disabled) {
+  border-color: rgba(255, 67, 77, 0.52);
 }
 
 .btn-3d-dark:active:not(:disabled) {
@@ -231,32 +295,32 @@
 
 /* Sunken / Selected 3D preset chip buttons */
 .chip-3d-idle {
-  background: #0B1020;
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  color: #9AA0B0;
+  background: #070D1E;
+  border: 1px solid rgba(226, 232, 240, 0.22);
+  color: #9AA5BC;
   transition: transform 100ms ease-out;
 }
 
 .chip-3d-idle:hover {
-  border-color: rgba(96, 165, 250, 0.45);
-  color: #E8EAF0;
+  border-color: rgba(255, 67, 77, 0.62);
+  color: #EEF2F7;
 }
 
 .chip-3d-active-blue {
-  background: linear-gradient(180deg, #3B82F6 0%, #1D4ED8 100%);
-  border: 1px solid rgba(191, 219, 254, 0.6);
+  background: linear-gradient(180deg, #3B82F6 0%, #1450C8 100%);
+  border: 1px solid rgba(241, 245, 249, 0.72);
   color: #FFFFFF;
   transform: translate3d(0, -1px, 0);
-  box-shadow: 0 2px 0 #172554;
+  box-shadow: 0 2px 0 #071B47;
   transition: transform 100ms ease-out;
 }
 
 .chip-3d-active-red {
-  background: linear-gradient(180deg, #FF4D67 0%, #DC2626 100%);
-  border: 1px solid rgba(254, 202, 202, 0.6);
+  background: linear-gradient(180deg, #FF434D 0%, #E62429 100%);
+  border: 1px solid rgba(248, 250, 252, 0.72);
   color: #FFFFFF;
   transform: translate3d(0, -1px, 0);
-  box-shadow: 0 2px 0 #450A0A;
+  box-shadow: 0 2px 0 #5C0A0F;
   transition: transform 100ms ease-out;
 }
 

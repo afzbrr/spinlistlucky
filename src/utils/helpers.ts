@@ -1,7 +1,11 @@
-import { ID_REGEX, MAX_ID_LENGTH, MAX_NAME_LENGTH, ROOM_CODE_PREFIX, ROOM_CODE_REGEX } from '../types';
+import { ID_REGEX, MAX_ID_LENGTH, MAX_NAME_LENGTH, MAX_PRIZE_LENGTH, ROOM_CODE_PREFIX, ROOM_CODE_REGEX } from '../types';
 
 export function sanitizeDisplayName(raw: string): string {
   return raw.trim().replace(/\s+/g, ' ').slice(0, MAX_NAME_LENGTH);
+}
+
+export function sanitizePrize(raw: string): string {
+  return raw.trim().replace(/\s+/g, ' ').slice(0, MAX_PRIZE_LENGTH);
 }
 
 /**
@@ -297,15 +301,20 @@ export function buildShareMessage(params: {
   roomId: string;
   maxParticipants: number;
   durationSeconds?: number;
+  prize?: string;
   webUrl: string;
 }): string {
   const directUrl = buildDirectRoomUrl(params.webUrl, params.roomId);
+  const cleanPrize = params.prize ? sanitizePrize(params.prize) : '';
   const lines = [
     'Ayo ikut SPIN LIST LUCKY!',
     `Room: ${params.roomTitle} (Maks. ${params.maxParticipants} peserta)`,
   ];
   if (typeof params.durationSeconds === 'number' && params.durationSeconds > 0) {
     lines.push(`Waktu daftar list: ${formatDurationLabel(params.durationSeconds)}`);
+  }
+  if (cleanPrize) {
+    lines.push(`Hadiah: ${cleanPrize}`);
   }
   lines.push(
     '',

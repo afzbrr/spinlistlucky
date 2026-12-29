@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Crown, Eye, EyeOff, KeyRound, Lock, RotateCcw, Trash2, Trophy, X } from 'lucide-react';
 import { hashPin } from '../utils/helpers';
+import { SpiderEmblem, WebCorner } from './SpiderMark';
 
 interface OwnerPanelProps {
   ownerPinHash: string | null;
@@ -125,21 +126,24 @@ export function OwnerPanel({
         if (e.target === e.currentTarget && !busy) onClose();
       }}
     >
-      <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scroll card-3d-hero rounded-3xl p-6 space-y-5 animate-modal-pop">
+      <div className="relative overflow-hidden w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scroll card-3d-hero rounded-3xl p-6 space-y-5 animate-modal-pop">
+        <WebCorner position="top-right" size={112} tint="silver" />
+        <WebCorner position="bottom-left" size={82} tint="red" />
         <button
           type="button"
           onClick={onClose}
           disabled={busy}
           aria-label="Tutup Panel Owner"
-          className="absolute top-3.5 right-3.5 w-11 h-11 rounded-2xl flex items-center justify-center text-[#9AA6BF] hover:text-[#F4F6FB] hover:bg-white/8 transition-colors cursor-pointer disabled:opacity-40"
+          className="absolute top-3.5 right-3.5 z-20 w-11 h-11 rounded-2xl flex items-center justify-center text-[#9AA6BF] hover:text-[#F4F6FB] hover:bg-white/8 transition-colors cursor-pointer disabled:opacity-40"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <div className="space-y-1 pr-10">
-          <p className="inline-flex items-center gap-1.5 text-[12px] font-normal text-[#F87171]">
-            <Crown className="w-3.5 h-3.5" />
+        <div className="relative z-10 space-y-1 pr-10">
+          <p className="inline-flex items-center gap-1.5 text-[12px] font-normal text-[#FF4D57]">
+            <SpiderEmblem size={14} color="#FF4D57" />
             <span>SPIN LIST LUCKY</span>
+            <Crown className="w-3.5 h-3.5" />
           </p>
           <h2 id="owner-panel-title" className="text-[16px] font-normal text-[#E8EAF0] leading-[1.5]">
             Panel Owner Web

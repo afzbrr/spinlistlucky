@@ -1,24 +1,26 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
+  Check,
   ChevronLeft,
   Clock,
+  Copy,
+  Gift,
   KeyRound,
   ListChecks,
   Lock,
   PlusCircle,
   RefreshCw,
   Search,
-  Sparkles,
   Trash2,
   Trophy,
   Type,
   Users,
 } from 'lucide-react';
 import {
-  DEFAULT_ADMIN_PIN,
   MAX_DURATION_SECONDS,
   MAX_MAX_PARTICIPANTS,
+  MAX_PRIZE_LENGTH,
   MAX_TITLE_LENGTH,
   MAX_TOTAL_WINNERS,
   MIN_DURATION_SECONDS,
@@ -26,12 +28,21 @@ import {
   MIN_TOTAL_WINNERS,
   type RoomData,
 } from '../types';
-import { formatDurationShort, isFourDigitCode, normalizeRoomId } from '../utils/helpers';
+import {
+  copyTextToClipboard,
+  formatDurationShort,
+  generateNumericRoomCode,
+  isFourDigitCode,
+  normalizeRoomId,
+  sanitizePrize,
+} from '../utils/helpers';
 import { EmojiText } from './AppleEmoji';
 import { MiniWheelEmblem } from './MiniWheelEmblem';
+import { SpiderEmblem, WebCorner } from './SpiderMark';
 
 export interface CreateRoomInput {
   title: string;
+  prize: string;
   maxParticipants: number;
   totalWinners: number;
   durationSeconds: number;
@@ -90,11 +101,13 @@ export function LobbyView({
   const [mode, setMode] = useState<LobbyMode>('home');
 
   const [title, setTitle] = useState('');
+  const [prize, setPrize] = useState('');
   const [maxInput, setMaxInput] = useState('');
   const [winnersInput, setWinnersInput] = useState('');
   const [minutesInput, setMinutesInput] = useState('5');
   const [secondsInput, setSecondsInput] = useState('0');
-  const [pin, setPin] = useState(DEFAULT_ADMIN_PIN);
+  const [pin, setPin] = useState<string>(() => generateNumericRoomCode(6));
+  const [copiedPin, setCopiedPin] = useState(false);
   const [localCreateError, setLocalCreateError] = useState<string | null>(null);
 
   const [codeInput, setCodeInput] = useState('');
@@ -132,10 +145,23 @@ export function LobbyView({
   const parsedMax = parseInt(maxInput || '0', 10) || 0;
   const parsedWinners = parseInt(winnersInput || '0', 10) || 0;
 
+  const handleCopyPin = async () => {
+    if (!pin.trim()) return;
+    const ok = await copyTextToClipboard(pin.trim());
+    if (ok) {
+      setCopiedPin(true);
+      window.setTimeout(() => setCopiedPin(false), 2000);
+    }
+  };
+
   const openMode = (next: LobbyMode) => {
     setMode(next);
     setLocalCreateError(null);
     onClearErrors();
+    if (next === 'create') {
+      setPin(generateNumericRoomCode(6));
+      setCopiedPin(false);
+    }
     if (next === 'list' && onOpenList) {
       onOpenList();
     }
@@ -146,6 +172,12 @@ export function LobbyView({
     const cleanTitle = title.trim().replace(/\s+/g, ' ');
     if (!cleanTitle) {
       setLocalCreateError('Nama room spin wajib diisi.');
+      return;
+    }
+
+    const cleanPrize = sanitizePrize(prize);
+    if (!cleanPrize) {
+      setLocalCreateError('Hadiah wajib diisi.');
       return;
     }
 
@@ -175,6 +207,7 @@ export function LobbyView({
     setLocalCreateError(null);
     await onCreateRoom({
       title: cleanTitle.slice(0, MAX_TITLE_LENGTH),
+      prize: cleanPrize,
       maxParticipants: safeMax,
       totalWinners: safeWinners,
       durationSeconds: selectedTotalSeconds,
@@ -232,9 +265,17 @@ export function LobbyView({
                   <span className="show-logo-red">LUCKY</span>
                 </span>
               </h1>
-              <p className="text-[13px] font-normal text-[#E8EAF0] leading-[1.5]">
-                web dibuat oleh faiz +3721 @istamina
-              </p>
+              <div className="flex justify-center pt-0.5">
+                <p className="inline-flex items-center gap-2 text-[10.5px] sm:text-[11px] font-medium tracking-[0.08em] text-[#CBD5E1] leading-none">
+                  <span className="h-px w-4 bg-gradient-to-r from-transparent to-[#FF3B47]/80" aria-hidden="true" />
+                  <span>
+                    web dibuat oleh <span className="font-bold text-white">faiz</span>{' '}
+                    <span className="font-mono text-[#60A5FA]">+3721</span>{' '}
+                    <span className="font-semibold text-[#FF5A63]">@istamina</span>
+                  </span>
+                  <span className="h-px w-4 bg-gradient-to-l from-transparent to-[#3B82F6]/80" aria-hidden="true" />
+                </p>
+              </div>
               <p className="text-[13px] font-normal text-[#9AA0B0] max-w-md mx-auto leading-[1.5]">
                 Undian nama dengan batas peserta, jumlah pemenang, dan timer otomatis yang praktis di HP.
               </p>
@@ -272,37 +313,39 @@ export function LobbyView({
             </button>
           </div>
 
-          {/* Game-Show Stepper Guide Card */}
+          {/* Spider-Man Stepper Guide Card */}
           <section
             aria-label="Cara membuat Spin List Lucky"
-            className="card-3d-hero rounded-3xl p-5 sm:p-6 space-y-4 animate-stage-in"
+            className="relative overflow-hidden card-3d-hero rounded-3xl p-5 sm:p-6 space-y-4 animate-stage-in"
           >
-            <div className="flex items-center gap-3">
-              <span className="w-8 h-8 rounded-xl icon-box-3d-gold flex items-center justify-center shrink-0 text-[#451A03]">
-                <Sparkles className="w-4 h-4 stroke-[2.2]" />
+            <WebCorner position="top-right" size={112} tint="silver" />
+            <WebCorner position="bottom-left" size={84} tint="red" />
+            <div className="relative z-10 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-xl icon-box-3d-red flex items-center justify-center shrink-0 text-white">
+                <SpiderEmblem size={18} color="#FFFFFF" />
               </span>
-              <h2 className="text-[16px] font-normal text-[#E8EAF0] leading-[1.5]">
+              <h2 className="text-[16px] font-normal text-[#EEF2F7] leading-[1.5]">
                 Cara membuat Spin List Lucky
               </h2>
             </div>
 
-            {/* Connected timeline stepper */}
-            <ol className="relative space-y-3 text-[13px] font-normal text-[#E8EAF0] leading-[1.5] pl-0">
+            {/* Connected web-strand timeline stepper */}
+            <ol className="relative z-10 space-y-3 text-[13px] font-normal text-[#EEF2F7] leading-[1.5] pl-0">
               {steps.map((content, idx) => (
                 <li key={idx} className="relative flex items-start gap-3">
                   {idx < steps.length - 1 && (
                     <span
                       aria-hidden="true"
-                      className="absolute left-[11px] top-6 bottom-[-12px] w-[1.5px] bg-[#60A5FA]/35"
+                      className="absolute left-[11px] top-6 bottom-[-12px] w-[1.5px] bg-[#E2E8F0]/30"
                     />
                   )}
                   <span
-                    className={`relative z-10 w-6 h-6 rounded-full flex items-center justify-center shrink-0 font-mono text-[12px] font-normal text-white mt-0.5 ${
+                    className={`relative z-10 w-6 h-6 rounded-full flex items-center justify-center shrink-0 font-mono text-[12px] font-normal mt-0.5 ${
                       idx === steps.length - 1
-                        ? 'icon-box-3d-gold text-[#451A03]'
+                        ? 'icon-box-3d-silver text-[#070B1C]'
                         : idx % 2 === 0
-                          ? 'icon-box-3d-blue'
-                          : 'icon-box-3d-red'
+                          ? 'icon-box-3d-blue text-white'
+                          : 'icon-box-3d-red text-white'
                     }`}
                   >
                     {idx + 1}
@@ -312,11 +355,11 @@ export function LobbyView({
               ))}
             </ol>
 
-            <div className="pt-4 border-t border-white/10 flex items-start gap-3 text-[13px] font-normal leading-[1.5]">
+            <div className="relative z-10 pt-4 border-t web-divider flex items-start gap-3 text-[13px] font-normal leading-[1.5]">
               <span className="mt-0.5 w-7 h-7 rounded-lg icon-box-3d-blue text-white flex items-center justify-center shrink-0">
                 <ListChecks className="w-3.5 h-3.5" />
               </span>
-              <p className="text-[#9AA0B0]">
+              <p className="text-[#9AA5BC]">
                 <span className="text-[#60A5FA]">Daftar Spin</span> adalah menu untuk melihat semua room spin yang tersedia. Di sini kamu bisa langsung memilih room, menempel link, atau memasukkan kode 4 angka untuk masuk dan mendaftarkan nama (peserta juga bisa langsung klik link dari host tanpa mengetik kode).
               </p>
             </div>
@@ -340,25 +383,27 @@ export function LobbyView({
           <span>Kembali</span>
         </button>
 
-        <div className="card-3d-hero rounded-3xl p-5 sm:p-6 space-y-5 animate-stage-in">
-          <div className="flex items-center gap-3">
+        <div className="relative overflow-hidden card-3d-hero rounded-3xl p-5 sm:p-6 space-y-5 animate-stage-in">
+          <WebCorner position="top-right" size={118} tint="silver" />
+          <WebCorner position="bottom-left" size={86} tint="blue" />
+          <div className="relative z-10 flex items-center gap-3">
             <span className="w-10 h-10 rounded-xl icon-box-3d-red flex items-center justify-center text-white shrink-0">
-              <PlusCircle className="w-5 h-5" />
+              <SpiderEmblem size={22} color="#FFFFFF" />
             </span>
             <div>
-              <h1 className="text-[20px] font-bold text-[#E8EAF0] leading-[1.3]">
+              <h1 className="text-[20px] font-bold text-[#EEF2F7] leading-[1.3]">
                 Buat Room Spin
               </h1>
-              <p className="text-[13px] font-normal text-[#9AA0B0] leading-[1.5]">
-                Atur nama room, peserta, pemenang, dan durasi undian.
+              <p className="text-[13px] font-normal text-[#9AA5BC] leading-[1.5]">
+                Atur nama room, hadiah, peserta, pemenang, dan durasi undian.
               </p>
             </div>
           </div>
 
-          <form onSubmit={handleCreateSubmit} className="space-y-5" noValidate>
+          <form onSubmit={handleCreateSubmit} className="relative z-10 space-y-5" noValidate>
             {/* Room Name */}
             <div className="space-y-2">
-              <label htmlFor="room-title" className="flex items-center gap-2 text-[13px] font-normal text-[#E8EAF0]">
+              <label htmlFor="room-title" className="flex items-center gap-2 text-[13px] font-normal text-[#EEF2F7]">
                 <span className="w-6 h-6 rounded-lg icon-box-3d-red flex items-center justify-center text-white shrink-0">
                   <Type className="w-3.5 h-3.5" />
                 </span>
@@ -377,7 +422,33 @@ export function LobbyView({
                 }}
                 maxLength={MAX_TITLE_LENGTH}
                 placeholder="Contoh: Giveaway Malam Minggu"
-                className="w-full h-12 px-4 rounded-xl input-3d input-3d-red text-[#E8EAF0] placeholder:text-[#6E7588] text-[14px] focus:outline-none"
+                className="w-full h-12 px-4 rounded-xl input-3d input-3d-red text-[#EEF2F7] placeholder:text-[#6E7891] text-[14px] focus:outline-none"
+              />
+            </div>
+
+            {/* Prize / Hadiah */}
+            <div className="space-y-2">
+              <label htmlFor="room-prize" className="flex items-center gap-2 text-[13px] font-normal text-[#EEF2F7]">
+                <span className="w-6 h-6 rounded-lg icon-box-3d-gold flex items-center justify-center text-[#451A03] shrink-0">
+                  <Gift className="w-3.5 h-3.5" />
+                </span>
+                <span>Isi hadiah (saldo / daget)</span>
+              </label>
+              <input
+                id="room-prize"
+                type="text"
+                required
+                value={prize}
+                onChange={(e) => {
+                  setPrize(e.target.value);
+                  if (localCreateError || createError) {
+                    setLocalCreateError(null);
+                    onClearErrors();
+                  }
+                }}
+                maxLength={MAX_PRIZE_LENGTH}
+                placeholder="Contoh: saldo 5k atau daget 5k"
+                className="w-full h-12 px-4 rounded-xl input-3d text-[#EEF2F7] placeholder:text-[#6E7891] text-[14px] focus:outline-none focus:border-[#FACC15]"
               />
             </div>
 
@@ -543,26 +614,41 @@ export function LobbyView({
               </p>
             </div>
 
-            {/* Admin PIN */}
+            {/* Admin PIN (automatically unique per room) */}
             <div className="space-y-2">
-              <label htmlFor="create-pin" className="flex items-center gap-2 text-[13px] font-normal text-[#E8EAF0]">
-                <span className="w-6 h-6 rounded-lg icon-box-3d-gold flex items-center justify-center text-[#451A03] shrink-0">
+              <label htmlFor="create-pin" className="flex items-center gap-2 text-[13px] font-normal text-[#EEF2F7]">
+                <span className="w-6 h-6 rounded-lg icon-box-3d-silver flex items-center justify-center text-[#070B1C] shrink-0">
                   <KeyRound className="w-3.5 h-3.5" />
                 </span>
-                <span>PIN admin room (4–12 digit)</span>
+                <span>PIN admin room</span>
               </label>
-              <input
-                id="create-pin"
-                type="text"
-                inputMode="numeric"
-                value={pin}
-                onChange={(e) => {
-                  setPin(onlyDigits(e.target.value, 12));
-                  setLocalCreateError(null);
-                }}
-                placeholder="1234"
-                className="w-full h-11 px-4 rounded-xl input-3d text-[#E8EAF0] font-mono tracking-[0.2em] text-[14px] focus:outline-none"
-              />
+              <div className="flex items-center gap-2">
+                <input
+                  id="create-pin"
+                  type="text"
+                  inputMode="numeric"
+                  value={pin}
+                  onChange={(e) => {
+                    setPin(onlyDigits(e.target.value, 12));
+                    setCopiedPin(false);
+                    setLocalCreateError(null);
+                  }}
+                  placeholder="PIN admin 4–12 digit"
+                  className="flex-1 min-w-0 h-11 px-4 rounded-xl input-3d text-[#EEF2F7] font-mono font-bold tracking-[0.22em] text-[15px] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleCopyPin()}
+                  aria-label="Salin PIN admin"
+                  className="h-11 px-3.5 rounded-xl chip-3d-active-blue text-[12px] font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  {copiedPin ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedPin ? 'Disalin' : 'Salin'}</span>
+                </button>
+              </div>
+              <p className="text-[12px] font-semibold text-[#FF4D57] leading-[1.4]">
+                Jangan sebar PIN admin room ini ke peserta!
+              </p>
             </div>
 
             {activeError && (
@@ -598,22 +684,23 @@ export function LobbyView({
       </button>
 
       {/* Join by code */}
-      <div className="card-3d-hero rounded-3xl p-5 space-y-4 animate-stage-in">
-        <div className="flex items-center gap-3">
+      <div className="relative overflow-hidden card-3d-hero rounded-3xl p-5 space-y-4 animate-stage-in">
+        <WebCorner position="top-right" size={112} tint="silver" />
+        <div className="relative z-10 flex items-center gap-3">
           <span className="w-10 h-10 rounded-xl icon-box-3d-blue flex items-center justify-center text-white shrink-0">
-            <ListChecks className="w-5 h-5" />
+            <SpiderEmblem size={22} color="#FFFFFF" />
           </span>
           <div>
-            <h1 className="text-[20px] font-bold text-[#E8EAF0] leading-[1.3]">
+            <h1 className="text-[20px] font-bold text-[#EEF2F7] leading-[1.3]">
               Daftar Spin
             </h1>
-            <p className="text-[13px] font-normal text-[#9AA0B0] leading-[1.5]">
+            <p className="text-[13px] font-normal text-[#9AA5BC] leading-[1.5]">
               Masukkan kode 4 angka, tempel link room, atau pilih dari daftar.
             </p>
           </div>
         </div>
 
-        <form onSubmit={handleJoinCodeSubmit} className="flex flex-col sm:flex-row gap-2.5">
+        <form onSubmit={handleJoinCodeSubmit} className="relative z-10 flex flex-col sm:flex-row gap-2.5">
           <input
             type="text"
             value={codeInput}
@@ -623,7 +710,7 @@ export function LobbyView({
             }}
             placeholder="Tempel link atau kode 4 angka"
             aria-label="Link Room atau Kode 4 Angka"
-            className="w-full sm:flex-1 sm:min-w-0 h-12 shrink-0 px-4 rounded-xl input-3d text-[#E8EAF0] placeholder:text-[#6E7588] font-mono text-[14px] focus:outline-none"
+            className="w-full sm:flex-1 sm:min-w-0 h-12 shrink-0 px-4 rounded-xl input-3d text-[#EEF2F7] placeholder:text-[#6E7891] font-mono text-[14px] focus:outline-none"
           />
           <button
             type="submit"
@@ -636,16 +723,17 @@ export function LobbyView({
         </form>
 
         {joinError && (
-          <p role="alert" className="text-[13px] font-normal text-[#FCA5A5] leading-[1.5]">
+          <p role="alert" className="relative z-10 text-[13px] font-normal text-[#FCA5A5] leading-[1.5]">
             {joinError}
           </p>
         )}
       </div>
 
       {/* Active Rooms List */}
-      <div className="card-3d rounded-3xl overflow-hidden animate-stage-in">
-        <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-white/10">
-          <h2 className="text-[16px] font-normal text-[#E8EAF0] leading-[1.5]">
+      <div className="relative card-3d rounded-3xl overflow-hidden animate-stage-in">
+        <WebCorner position="bottom-right" size={88} tint="blue" />
+        <div className="relative z-10 flex items-center justify-between gap-3 px-5 py-3.5 border-b web-divider">
+          <h2 className="text-[16px] font-normal text-[#EEF2F7] leading-[1.5]">
             Room Tersedia
           </h2>
           <div className="flex items-center gap-2.5">
@@ -763,10 +851,10 @@ export function LobbyView({
                     onClick={() => void onJoinRoomByCode(roomSlug || roomCode)}
                     className="flex-1 min-w-0 text-left space-y-1 cursor-pointer disabled:opacity-50"
                   >
-                    <p className="text-[14px] font-bold text-[#E8EAF0] leading-[1.5] truncate">
+                    <p className="text-[14px] font-bold text-[#EEF2F7] leading-[1.5] truncate">
                       <EmojiText text={r.title} size={15} />
                     </p>
-                    <p className="text-[12px] font-normal text-[#9AA0B0] flex items-center gap-1.5 flex-wrap leading-[1.5]">
+                    <p className="text-[12px] font-normal text-[#9AA5BC] flex items-center gap-1.5 flex-wrap leading-[1.5]">
                       <span className="font-mono text-[#60A5FA]">
                         /{roomSlug}
                       </span>
@@ -776,8 +864,14 @@ export function LobbyView({
                       </span>
                       <span aria-hidden="true">·</span>
                       <span>{targetW} pemenang</span>
+                      {r.prize?.trim() && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-[#FDE047]">Hadiah: {r.prize.trim()}</span>
+                        </>
+                      )}
                       <span aria-hidden="true">·</span>
-                      <span className={closed ? 'text-[#FF657B]' : 'text-[#4ADE80]'}>
+                      <span className={closed ? 'text-[#FF4D57]' : 'text-[#60A5FA]'}>
                         {statusLabel}
                       </span>
                     </p>

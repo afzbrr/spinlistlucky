@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
-import { RotateCw, Trash2, X } from 'lucide-react';
-import { playWinSound } from '../utils/helpers';
+import { Gift, RotateCw, Trash2, X } from 'lucide-react';
+import { playWinSound, sanitizePrize } from '../utils/helpers';
 import { EmojiText } from './AppleEmoji';
+import { WebCorner } from './SpiderMark';
 import { Trophy3D } from './Trophy3D';
 
 interface WinnerModalProps {
@@ -10,6 +11,7 @@ interface WinnerModalProps {
   winnerOrderNumber: number;
   totalWinners: number;
   remainingSpins: number;
+  prize?: string;
   canRemove: boolean;
   canSpinAgain: boolean;
   isHost?: boolean;
@@ -33,7 +35,7 @@ interface Particle {
   alpha: number;
 }
 
-const CONFETTI_COLORS = ['#FF2E4C', '#DC2626', '#2563EB', '#60A5FA', '#FACC15', '#FEF08A', '#FFFFFF'];
+const CONFETTI_COLORS = ['#E62429', '#FF434D', '#1450C8', '#3B82F6', '#F8FAFC', '#FACC15'];
 
 export function WinnerModal({
   winnerName,
@@ -41,6 +43,7 @@ export function WinnerModal({
   winnerOrderNumber,
   totalWinners,
   remainingSpins,
+  prize,
   canRemove,
   canSpinAgain,
   isHost = true,
@@ -50,6 +53,7 @@ export function WinnerModal({
   onSpinAgain,
   onClose,
 }: WinnerModalProps) {
+  const cleanPrize = prize ? sanitizePrize(prize) : '';
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -156,20 +160,25 @@ export function WinnerModal({
     >
       <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-0" aria-hidden="true" />
 
-      <div className="relative z-10 w-full max-w-md card-3d-hero rounded-3xl p-6 animate-modal-pop text-center border-[#FACC15]/40 overflow-hidden">
+      <div className="relative z-10 w-full max-w-md card-3d-hero rounded-3xl p-6 animate-modal-pop text-center border-[#E62429]/55 overflow-hidden">
+        <WebCorner position="top-left" size={108} tint="red" />
+        <WebCorner position="top-right" size={108} tint="blue" />
+        <WebCorner position="bottom-left" size={78} tint="silver" />
+        <WebCorner position="bottom-right" size={78} tint="silver" />
+
         {/* Close button */}
         <button
           type="button"
           onClick={onClose}
           disabled={busy}
           aria-label="Tutup"
-          className="absolute top-3.5 right-3.5 z-20 w-10 h-10 rounded-xl flex items-center justify-center text-[#9AA0B0] hover:text-[#E8EAF0] hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-40"
+          className="absolute top-3.5 right-3.5 z-20 w-10 h-10 rounded-xl flex items-center justify-center text-[#9AA5BC] hover:text-[#EEF2F7] hover:bg-white/10 transition-colors cursor-pointer disabled:opacity-40"
         >
           <X className="w-5 h-5" />
         </button>
 
         {/* 3D gold trophy with static subtle halo */}
-        <div className="relative w-24 h-24 mx-auto flex items-center justify-center mb-3">
+        <div className="relative z-10 w-24 h-24 mx-auto flex items-center justify-center mb-3">
           <div
             aria-hidden="true"
             className="absolute -inset-4 rounded-full winner-rays pointer-events-none"
@@ -179,21 +188,28 @@ export function WinnerModal({
           </div>
         </div>
 
-        <p className="text-[12px] font-normal text-[#FDE047] mb-1 leading-[1.5]">
+        <p className="relative z-10 text-[12px] font-normal text-[#FDE047] mb-1 leading-[1.5]">
           {totalWinners > 1 ? `Pemenang #${winnerOrderNumber} dari ${totalWinners}` : 'Pemenang Terpilih'}
         </p>
 
         <h2
           id="winner-heading"
-          className="font-bold text-[26px] sm:text-[28px] text-[#E8EAF0] break-words leading-[1.25]"
+          className="relative z-10 font-bold text-[26px] sm:text-[28px] text-[#EEF2F7] break-words leading-[1.25]"
           style={{ textWrap: 'balance' }}
         >
           <EmojiText text={winnerName} size={26} />
         </h2>
 
+        {cleanPrize && (
+          <p className="relative z-10 mt-2 inline-flex items-center justify-center gap-1.5 text-[13px] font-bold text-[#FDE047] leading-[1.4]">
+            <Gift className="w-4 h-4 shrink-0" />
+            <span>Hadiah: {cleanPrize}</span>
+          </p>
+        )}
+
         <p
-          className={`mt-2 mb-5 text-[13px] font-normal leading-[1.5] ${
-            showNextPrompt ? 'text-[#60A5FA]' : 'text-[#9AA0B0]'
+          className={`relative z-10 mt-2 mb-5 text-[13px] font-normal leading-[1.5] ${
+            showNextPrompt ? 'text-[#60A5FA]' : 'text-[#9AA5BC]'
           }`}
         >
           {showNextPrompt

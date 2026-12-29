@@ -1,4 +1,4 @@
-# Security Specification — Spin List Realtime
+# Security Specification — SPIN LIST LUCKY
 
 ## Data Invariants
 1. A participant can only exist under `/rooms/main/participants/{participantId}` where `participantId` is a normalized lowercase slug (`^[a-z0-9_-]+$`, max 64 chars) equal to `normalizedName`.

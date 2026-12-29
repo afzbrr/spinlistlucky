@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { MAX_DURATION_SECONDS, MIN_DURATION_SECONDS, type RoomStatus } from '../types';
 import { formatCountdown, formatDurationShort } from '../utils/helpers';
+import { WebCorner } from './SpiderMark';
 
 interface TimerBannerProps {
   status: RoomStatus;
@@ -89,34 +90,34 @@ export function TimerBanner({
   }
 
   let statusLabel = 'Pendaftaran Dibuka';
-  let statusColor = 'text-[#4ADE80]';
-  let barGradient = 'linear-gradient(90deg, #16A34A 0%, #4ADE80 100%)';
-  let tipColor = '#4ADE80';
+  let statusColor = 'text-[#60A5FA]';
+  let barGradient = 'linear-gradient(90deg, #1450C8 0%, #3B82F6 60%, #F8FAFC 100%)';
+  let tipColor = '#F8FAFC';
   let StatusIcon = CheckCircle2;
 
   if (isClosed) {
     statusLabel = 'Waktu Habis · Ditutup';
-    statusColor = 'text-[#FF657B]';
-    barGradient = 'linear-gradient(90deg, #991B1B 0%, #FF2E4C 100%)';
-    tipColor = '#FF2E4C';
+    statusColor = 'text-[#FF4D57]';
+    barGradient = 'linear-gradient(90deg, #8F1016 0%, #FF2E38 100%)';
+    tipColor = '#FF4D57';
     StatusIcon = Lock;
   } else if (isFull) {
     statusLabel = 'Kuota Penuh · Siap Spin!';
-    statusColor = 'text-[#FF657B]';
-    barGradient = 'linear-gradient(90deg, #991B1B 0%, #FF2E4C 100%)';
-    tipColor = '#FF2E4C';
+    statusColor = 'text-[#FF4D57]';
+    barGradient = 'linear-gradient(90deg, #8F1016 0%, #FF2E38 100%)';
+    tipColor = '#FF4D57';
     StatusIcon = Lock;
   } else if (isUrgent) {
     statusLabel = 'Segera Habis · Buruan!';
-    statusColor = 'text-[#FACC15]';
-    barGradient = 'linear-gradient(90deg, #DC2626 0%, #FACC15 100%)';
-    tipColor = '#FEF08A';
+    statusColor = 'text-[#FF6B73]';
+    barGradient = 'linear-gradient(90deg, #E62429 0%, #F8FAFC 100%)';
+    tipColor = '#FFFFFF';
     StatusIcon = AlertTriangle;
   } else if (status === 'running') {
     statusLabel = 'Pendaftaran Dibuka';
-    statusColor = 'text-[#4ADE80]';
-    barGradient = 'linear-gradient(90deg, #2563EB 0%, #38BDF8 65%, #4ADE80 100%)';
-    tipColor = '#86EFAC';
+    statusColor = 'text-[#60A5FA]';
+    barGradient = 'linear-gradient(90deg, #E62429 0%, #F8FAFC 48%, #2563EB 100%)';
+    tipColor = '#F8FAFC';
     StatusIcon = CheckCircle2;
   }
 
@@ -133,8 +134,9 @@ export function TimerBanner({
   };
 
   return (
-    <div className="card-3d-hero rounded-3xl p-4 sm:p-5 space-y-3">
-      <div className="flex items-center justify-between gap-3">
+    <div className="relative overflow-hidden card-3d-hero rounded-3xl p-4 sm:p-5 space-y-3">
+      <WebCorner position="top-right" size={88} tint="silver" />
+      <div className="relative z-10 flex items-center justify-between gap-3">
         <div className="min-w-0 space-y-0.5">
           <h2 className="text-[16px] font-normal text-[#E8EAF0] leading-[1.5]">
             Timer Pendaftaran
@@ -152,18 +154,18 @@ export function TimerBanner({
           </p>
         </div>
 
-        {/* Scoreboard Digital Clock Display — 28px, the ONLY large number with glow */}
+        {/* Scoreboard Digital Clock Display — Spider-Man red/silver bezel */}
         <div
           className={`input-3d px-3.5 py-2 rounded-2xl border shrink-0 ${
             isUrgent || isClosed
-              ? 'border-[#FF2E4C]/55'
-              : 'border-[#FACC15]/30'
+              ? 'border-[#FF2E38]/65'
+              : 'border-[#E2E8F0]/35'
           }`}
           aria-live="off"
         >
           <span
             className={`block scoreboard-digits text-[28px] font-normal leading-none ${
-              isClosed || isUrgent ? 'text-[#FF4D67]' : 'text-[#FF657B]'
+              isClosed || isUrgent ? 'text-[#FF434D]' : 'text-[#F8FAFC]'
             }`}
           >
             {displayTime}

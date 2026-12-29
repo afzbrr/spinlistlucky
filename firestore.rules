@@ -126,6 +126,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'title',
+          'prize',
           'roomCode',
           'maxParticipants',
           'participantCount',
@@ -145,6 +146,7 @@ service cloud.firestore {
           'updatedAt'
         ])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 60
+        && (!('prize' in data) || (data.prize is string && data.prize.size() <= 60))
         && (!('roomCode' in data) || (data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 32 && data.roomCode.matches('^[A-Za-z0-9\\-]+$')))
         && (!('maxParticipants' in data) || (data.maxParticipants is int && data.maxParticipants >= 2 && data.maxParticipants <= 300))
         && (!('participantCount' in data) || (data.participantCount is int && data.participantCount >= 0 && data.participantCount <= 300))
@@ -275,9 +277,10 @@ service cloud.firestore {
             'endsAtMs',
             'updatedAt'
           ])
-          // Action: Update room name, max participants, or total winners
+          // Action: Update room name, prize, max participants, or total winners
           || incoming().diff(existing()).affectedKeys().hasOnly([
             'title',
+            'prize',
             'maxParticipants',
             'totalWinners',
             'drawnCount',

@@ -7,14 +7,14 @@ interface MiniWheelEmblemProps {
 }
 
 const SEGMENTS = [
-  { color: 'url(#mw-red)', start: 0 },
-  { color: 'url(#mw-blue)', start: 45 },
-  { color: 'url(#mw-gold)', start: 90 },
-  { color: 'url(#mw-red)', start: 135 },
-  { color: 'url(#mw-blue)', start: 180 },
-  { color: 'url(#mw-gold)', start: 225 },
-  { color: 'url(#mw-red)', start: 270 },
-  { color: 'url(#mw-blue)', start: 315 },
+  { color: 'url(#mw-sp-red)', start: 0 },
+  { color: 'url(#mw-sp-blue)', start: 45 },
+  { color: 'url(#mw-sp-red)', start: 90 },
+  { color: 'url(#mw-sp-blue)', start: 135 },
+  { color: 'url(#mw-sp-red)', start: 180 },
+  { color: 'url(#mw-sp-blue)', start: 225 },
+  { color: 'url(#mw-sp-red)', start: 270 },
+  { color: 'url(#mw-sp-blue)', start: 315 },
 ];
 
 const BULBS = Array.from({ length: 16 }, (_, i) => {
@@ -55,76 +55,95 @@ export const MiniWheelEmblem = memo(function MiniWheelEmblem({
         className="relative z-10 overflow-visible"
       >
         <defs>
-          <radialGradient id="mw-red" cx="50%" cy="50%" r="75%">
-            <stop offset="0%" stopColor="#7F1D1D" />
-            <stop offset="62%" stopColor="#DC2626" />
-            <stop offset="100%" stopColor="#FF4D67" />
+          <radialGradient id="mw-sp-red" cx="50%" cy="50%" r="75%">
+            <stop offset="0%" stopColor="#6B0A10" />
+            <stop offset="58%" stopColor="#E62429" />
+            <stop offset="100%" stopColor="#FF4D57" />
           </radialGradient>
-          <radialGradient id="mw-blue" cx="50%" cy="50%" r="75%">
-            <stop offset="0%" stopColor="#172554" />
-            <stop offset="62%" stopColor="#1D4ED8" />
-            <stop offset="100%" stopColor="#60A5FA" />
+          <radialGradient id="mw-sp-blue" cx="50%" cy="50%" r="75%">
+            <stop offset="0%" stopColor="#081642" />
+            <stop offset="60%" stopColor="#1450C8" />
+            <stop offset="100%" stopColor="#3B82F6" />
           </radialGradient>
-          <radialGradient id="mw-gold" cx="50%" cy="50%" r="75%">
-            <stop offset="0%" stopColor="#78350F" />
-            <stop offset="60%" stopColor="#D97706" />
-            <stop offset="100%" stopColor="#FEF08A" />
-          </radialGradient>
-          <linearGradient id="mw-rim" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#475569" />
-            <stop offset="50%" stopColor="#0F172A" />
-            <stop offset="100%" stopColor="#334155" />
+          <linearGradient id="mw-sp-rim" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#334155" />
+            <stop offset="50%" stopColor="#080D1C" />
+            <stop offset="100%" stopColor="#1E293B" />
           </linearGradient>
-          <linearGradient id="mw-gold-line" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FEF08A" />
-            <stop offset="50%" stopColor="#F59E0B" />
-            <stop offset="100%" stopColor="#B45309" />
+          <linearGradient id="mw-sp-silver" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#F8FAFC" />
+            <stop offset="50%" stopColor="#94A3B8" />
+            <stop offset="100%" stopColor="#E2E8F0" />
+          </linearGradient>
+          <linearGradient id="mw-sp-ptr" x1="52" y1="1" x2="68" y2="16" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FF5A63" />
+            <stop offset="55%" stopColor="#E62429" />
+            <stop offset="100%" stopColor="#991B1B" />
           </linearGradient>
         </defs>
 
-        {/* Outer metallic rim */}
-        <circle cx="60" cy="60" r="57" fill="url(#mw-rim)" stroke="url(#mw-gold-line)" strokeWidth="2.5" />
+        {/* Outer metallic dark suit rim with crisp web-silver edge */}
+        <circle cx="60" cy="60" r="57" fill="url(#mw-sp-rim)" stroke="url(#mw-sp-silver)" strokeWidth="2.4" />
 
-        {/* Static crisp 3D segmented wheel face (zero continuous rotation cost) */}
+        {/* Static Spider-Man red & royal blue alternating wedges */}
         <g>
           {SEGMENTS.map((seg) => (
             <path
               key={seg.start}
               d={wedgePath(60, 60, 45.5, seg.start, seg.start + 45)}
               fill={seg.color}
-              stroke="#FACC15"
-              strokeWidth="1.2"
+              stroke="rgba(241, 245, 249, 0.85)"
+              strokeWidth="1.25"
             />
           ))}
         </g>
 
-        {/* Curved glass sheen overlay */}
-        <ellipse cx="60" cy="36" rx="34" ry="16" fill="#FFFFFF" opacity="0.16" />
+        {/* Concentric spider-web rings across segments */}
+        <circle cx="60" cy="60" r="34" stroke="rgba(241,245,249,0.28)" strokeWidth="0.9" fill="none" />
+        <circle cx="60" cy="60" r="23" stroke="rgba(241,245,249,0.24)" strokeWidth="0.85" fill="none" />
 
-        {/* Static rim studs */}
+        {/* Curved glossy top highlight */}
+        <ellipse cx="60" cy="36" rx="34" ry="15" fill="#FFFFFF" opacity="0.14" />
+
+        {/* Alternating red & white rim studs */}
         {BULBS.map((b, i) => (
           <circle
             key={i}
             cx={b.cx}
             cy={b.cy}
-            r="2.9"
-            fill={b.odd ? '#FEF08A' : '#93C5FD'}
+            r="2.8"
+            fill={b.odd ? '#F8FAFC' : '#FF3B47'}
           />
         ))}
 
-        {/* Layered 3D center machine hub */}
-        <circle cx="60" cy="62" r="14" fill="#000000" opacity="0.45" />
-        <circle cx="60" cy="60" r="13.5" fill="url(#mw-gold-line)" />
-        <circle cx="60" cy="60" r="10.2" fill="#0F172A" />
-        <circle cx="60" cy="60" r="6.8" fill="#FF2E4C" />
-        <circle cx="57.8" cy="57.8" r="2.2" fill="#FFFFFF" opacity="0.82" />
+        {/* Layered Spider-Man center emblem hub */}
+        <circle cx="60" cy="62" r="15" fill="#000000" opacity="0.5" />
+        <circle cx="60" cy="60" r="14.5" fill="#E62429" stroke="#F8FAFC" strokeWidth="1.6" />
+        <circle cx="60" cy="60" r="11.2" fill="#090F22" />
 
-        {/* Top gold pointer triangle */}
+        {/* Stylized white spider silhouette */}
+        <g fill="#F8FAFC">
+          {/* Body */}
+          <ellipse cx="60" cy="57.8" rx="2.0" ry="2.3" />
+          <ellipse cx="60" cy="62.2" rx="2.4" ry="3.2" />
+          {/* Left legs */}
+          <path d="M58 57.5 L53.5 54.5 L54.5 51.8" stroke="#F8FAFC" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <path d="M57.6 59 L52.5 57.8 L52.2 54.8" stroke="#F8FAFC" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <path d="M57.7 61 L52.6 62.5 L53.2 65.8" stroke="#F8FAFC" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <path d="M58.2 62.8 L54.4 66 L55.4 68.5" stroke="#F8FAFC" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          {/* Right legs */}
+          <path d="M62 57.5 L66.5 54.5 L65.5 51.8" stroke="#F8FAFC" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <path d="M62.4 59 L67.5 57.8 L67.8 54.8" stroke="#F8FAFC" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <path d="M62.3 61 L67.4 62.5 L66.8 65.8" stroke="#F8FAFC" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <path d="M61.8 62.8 L65.6 66 L64.6 68.5" stroke="#F8FAFC" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        </g>
+
+        {/* Top red & silver pointer triangle */}
         <path
-          d="M60 15L52 2.5C51.4 1.5 52.1 0.5 53.3 0.5H66.7C67.9 0.5 68.6 1.5 68 2.5L60 15Z"
-          fill="url(#mw-gold-line)"
-          stroke="#451A03"
-          strokeWidth="1"
+          d="M60 15.5L51.5 2.5C50.9 1.5 51.6 0.5 52.8 0.5H67.2C68.4 0.5 69.1 1.5 68.5 2.5L60 15.5Z"
+          fill="url(#mw-sp-ptr)"
+          stroke="#F8FAFC"
+          strokeWidth="1.2"
         />
       </svg>
     </div>
