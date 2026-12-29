@@ -23,7 +23,7 @@ import {
   type QuerySnapshot,
 } from 'firebase/firestore';
 import { Check, ChevronLeft, Copy, Crown, Disc3, Gift, Lock, RefreshCw, Share2, ShieldCheck, Users, Volume2, VolumeX, Wrench } from 'lucide-react';
-import spiderHeroHangImg from './assets/images/spider_hero_hang_1798536860621.jpg';
+import spiderHeroUprightImg from './assets/images/spider_hero_upright_v2_1798537625183.jpg';
 import { AdminPanel } from './components/AdminPanel';
 import { EmojiText } from './components/AppleEmoji';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -2055,27 +2055,27 @@ function SpinListApp() {
                     <WebCorner position="top-right" size={110} tint="blue" />
                     <WebCorner position="bottom-left" size={82} tint="silver" />
                     <WebCorner position="bottom-right" size={82} tint="silver" />
-                    {/* Photorealistic Hanging Spider-Man — Left (blends seamlessly onto dark card) */}
+                    {/* Photorealistic Upright Spider-Man — Left (head on top, gripping web line straight up) */}
                     <img
-                      src={spiderHeroHangImg}
+                      src={spiderHeroUprightImg}
                       alt=""
                       aria-hidden="true"
                       draggable={false}
                       loading="eager"
                       decoding="async"
                       referrerPolicy="no-referrer"
-                      className="pointer-events-none select-none absolute -left-4 sm:left-0 md:left-2 top-0 z-[6] w-[108px] sm:w-[144px] md:w-[168px] h-auto object-contain mix-blend-lighten opacity-95"
+                      className="pointer-events-none select-none absolute -left-4 sm:left-0 md:left-2 top-0 z-[6] w-[104px] sm:w-[144px] md:w-[168px] h-auto object-contain mix-blend-lighten opacity-95"
                     />
-                    {/* Photorealistic Hanging Spider-Man — Right (mirrored, thread anchored at top edge) */}
+                    {/* Photorealistic Upright Spider-Man — Right (mirrored, head on top, facing the wheel) */}
                     <img
-                      src={spiderHeroHangImg}
+                      src={spiderHeroUprightImg}
                       alt=""
                       aria-hidden="true"
                       draggable={false}
                       loading="eager"
                       decoding="async"
                       referrerPolicy="no-referrer"
-                      className="pointer-events-none select-none absolute -right-4 sm:right-0 md:right-2 top-0 z-[6] w-[98px] sm:w-[132px] md:w-[152px] h-auto object-contain mix-blend-lighten -scale-x-100 opacity-95"
+                      className="pointer-events-none select-none absolute -right-4 sm:right-0 md:right-2 top-0 z-[6] w-[98px] sm:w-[136px] md:w-[158px] h-auto object-contain mix-blend-lighten -scale-x-100 opacity-95"
                     />
                     <div className="relative z-10 w-full flex flex-col items-center gap-5">
                     <SpinWheel
