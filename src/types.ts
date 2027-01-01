@@ -49,6 +49,14 @@ export interface RoomData {
   updatedAt: Timestamp | null;
 }
 
+export interface RoomSecretData {
+  id?: string;
+  roomCode: string;
+  roomTitle: string;
+  adminPin: string;
+  updatedAt: Timestamp | null;
+}
+
 export interface ParticipantData {
   id: string;
   name: string;

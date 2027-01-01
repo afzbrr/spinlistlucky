@@ -166,6 +166,15 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidRoomSecret(data) {
+      return data.keys().hasAll(['roomCode', 'roomTitle', 'adminPin', 'updatedAt'])
+        && data.keys().hasOnly(['roomCode', 'roomTitle', 'adminPin', 'updatedAt'])
+        && data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 32 && data.roomCode.matches('^[A-Za-z0-9\\-]+$')
+        && data.roomTitle is string && data.roomTitle.size() >= 1 && data.roomTitle.size() <= 60
+        && data.adminPin is string && data.adminPin.size() >= 4 && data.adminPin.size() <= 12 && data.adminPin.matches('^[0-9]{4,12}$')
+        && data.updatedAt is timestamp;
+    }
+
     function isValidParticipant(data, participantId) {
       return data.keys().hasAll(['name', 'normalizedName', 'joinedAt', 'joinedAtMs'])
         && data.keys().hasOnly(['name', 'normalizedName', 'joinedAt', 'joinedAtMs'])
@@ -356,6 +365,16 @@ service cloud.firestore {
         && incoming().nextNumber <= 1000000
         && incoming().updatedAt == request.time;
       allow delete: if false;
+    }
+
+    // Separate room admin PIN lookup collection (isolated from public /rooms docs)
+    match /roomSecrets/{roomId} {
+      allow get: if isValidRoomId(roomId);
+      allow list: if request.query.limit <= 30;
+      allow create, update: if isValidRoomId(roomId)
+        && isValidRoomSecret(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidRoomId(roomId);
     }
 
     // Owner Web PIN configuration

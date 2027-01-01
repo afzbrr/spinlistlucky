@@ -28,6 +28,7 @@ import { SpiderEmblem, WebCorner } from './SpiderMark';
 
 interface AdminPanelProps {
   isUnlocked: boolean;
+  isRoomCreator?: boolean;
   roomTitle: string;
   prize?: string;
   roomCode: string;
@@ -67,6 +68,7 @@ function onlyDigits(val: string, maxLen: number): string {
 
 export function AdminPanel({
   isUnlocked,
+  isRoomCreator = false,
   roomTitle,
   prize = '',
   roomCode,
@@ -210,6 +212,17 @@ export function AdminPanel({
             </button>
           )}
         </div>
+
+        {isRoomCreator && (
+          <button
+            type="button"
+            onClick={onUnlock}
+            className="w-full h-12 rounded-2xl btn-3d-red text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Masuk Sebagai Pembuat Room (Tanpa PIN)</span>
+          </button>
+        )}
 
         <form onSubmit={handleUnlockSubmit} className="space-y-3">
           <input

@@ -22,7 +22,7 @@ import {
   type Query,
   type QuerySnapshot,
 } from 'firebase/firestore';
-import { Check, ChevronLeft, Copy, Crown, Disc3, Gift, Lock, RefreshCw, Share2, ShieldCheck, Users, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { Check, ChevronLeft, Copy, Crown, Disc3, Gift, KeyRound, Lock, RefreshCw, Share2, ShieldCheck, Users, Volume2, VolumeX, Wrench } from 'lucide-react';
 import spiderHeroUprightImg from './assets/images/spider_hero_upright_v2_1798537625183.jpg';
 import { AdminPanel } from './components/AdminPanel';
 import { EmojiText } from './components/AppleEmoji';
@@ -56,6 +56,7 @@ import {
   MIN_TOTAL_WINNERS,
   type ParticipantData,
   type RoomData,
+  type RoomSecretData,
   type WinnerLogData,
 } from './types';
 import {
@@ -149,6 +150,34 @@ function writeAdminRooms(map: AdminRoomsMap): void {
   }
 }
 
+const CREATED_ROOMS_STORAGE_KEY = 'spinlist_created_rooms_v1';
+type CreatedRoomEntry = { roomCode: string; createdAtMs: number };
+type CreatedRoomsMap = Record<string, CreatedRoomEntry>;
+
+function readCreatedRooms(): CreatedRoomsMap {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(CREATED_ROOMS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === 'object') {
+      return parsed as CreatedRoomsMap;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return {};
+}
+
+function writeCreatedRooms(map: CreatedRoomsMap): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(CREATED_ROOMS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 const QUOTA_EXCEEDED_MESSAGE =
   'Kuota gratis harian Firebase sedang habis (data room kamu tetap aman, tidak hilang). Kuota akan reset otomatis sekitar pukul 15.00 WIB (tengah malam waktu Pasifik).';
 
@@ -204,6 +233,12 @@ function SpinListApp() {
   const [nextRoomNumber, setNextRoomNumber] = useState(1);
   const [ownerBusy, setOwnerBusy] = useState(false);
   const [deletingRoomId, setDeletingRoomId] = useState<string | null>(null);
+  const [ownerRooms, setOwnerRooms] = useState<RoomData[]>([]);
+  const [ownerRoomPins, setOwnerRoomPins] = useState<Record<string, string>>({});
+  const [loadingOwnerPins, setLoadingOwnerPins] = useState(false);
+  const [activeOwnerPin, setActiveOwnerPin] = useState<string | null>(null);
+  const [loadingActiveOwnerPin, setLoadingActiveOwnerPin] = useState(false);
+  const [copiedOwnerRoomPin, setCopiedOwnerRoomPin] = useState(false);
   const [isOwnerUnlocked, setIsOwnerUnlocked] = useState<boolean>(() => {
     try {
       return sessionStorage.getItem('spinlist_owner_unlocked_v1') === '1';
@@ -212,8 +247,36 @@ function SpinListApp() {
     }
   });
   const [unlockedRooms, setUnlockedRooms] = useState<AdminRoomsMap>(() => readAdminRooms());
+  const [createdRooms, setCreatedRooms] = useState<CreatedRoomsMap>(() => readCreatedRooms());
+  const [manualLockedRooms, setManualLockedRooms] = useState<Record<string, boolean>>({});
+
+  const isRoomCreator = useMemo(() => {
+    if (!activeRoomId) return false;
+    const entry = createdRooms[activeRoomId];
+    if (!entry) return false;
+    if (room?.roomCode && entry.roomCode && entry.roomCode !== room.roomCode) {
+      return false;
+    }
+    return true;
+  }, [activeRoomId, createdRooms, room?.roomCode]);
+
+  const createdRoomIds = useMemo(() => {
+    const ids = new Set<string>();
+    Object.keys(createdRooms).forEach((roomId) => {
+      const entry = createdRooms[roomId];
+      const matchLobby = lobbyRooms.find((r) => r.id === roomId);
+      if (matchLobby?.roomCode && entry?.roomCode && matchLobby.roomCode !== entry.roomCode) {
+        return;
+      }
+      ids.add(roomId);
+    });
+    return ids;
+  }, [createdRooms, lobbyRooms]);
+
   const isAdminUnlocked = useMemo(() => {
     if (!activeRoomId) return false;
+    if (manualLockedRooms[activeRoomId]) return false;
+    if (isRoomCreator) return true;
     const stored = unlockedRooms[activeRoomId];
     if (!stored) return false;
     if (typeof stored === 'string') {
@@ -221,7 +284,7 @@ function SpinListApp() {
       return true;
     }
     return stored === true;
-  }, [activeRoomId, unlockedRooms, room?.roomCode]);
+  }, [activeRoomId, manualLockedRooms, isRoomCreator, unlockedRooms, room?.roomCode]);
 
   const setOwnerUnlockedState = useCallback((unlocked: boolean) => {
     setIsOwnerUnlocked(unlocked);
@@ -236,7 +299,33 @@ function SpinListApp() {
     }
   }, []);
 
+  const markRoomCreated = useCallback((roomId: string, roomCode: string) => {
+    setCreatedRooms((prev) => {
+      const next = {
+        ...prev,
+        [roomId]: { roomCode, createdAtMs: Date.now() },
+      };
+      writeCreatedRooms(next);
+      return next;
+    });
+    setManualLockedRooms((prev) => {
+      if (!prev[roomId]) return prev;
+      const next = { ...prev };
+      delete next[roomId];
+      return next;
+    });
+  }, []);
+
   const setRoomUnlocked = useCallback((roomId: string, unlocked: boolean, roomCode?: string) => {
+    setManualLockedRooms((prev) => {
+      if (unlocked) {
+        if (!prev[roomId]) return prev;
+        const next = { ...prev };
+        delete next[roomId];
+        return next;
+      }
+      return { ...prev, [roomId]: true };
+    });
     setUnlockedRooms((prev) => {
       const next = { ...prev };
       if (unlocked) {
@@ -385,8 +474,29 @@ function SpinListApp() {
         ...(docSnap.data() as Omit<RoomData, 'id'>),
       }));
       setLobbyRooms(list);
+      setOwnerRooms(list);
       lobbyLoadedRef.current = true;
       lastLobbyFetchMsRef.current = Date.now();
+      if (isOwnerUnlocked) {
+        setLoadingOwnerPins(true);
+        try {
+          const secretsSnap = await getDocs(
+            query(collection(db, 'roomSecrets'), limit(MAX_ROOMS_LIST_LIMIT))
+          );
+          const pinMap: Record<string, string> = {};
+          secretsSnap.docs.forEach((docSnap) => {
+            const data = docSnap.data() as Partial<RoomSecretData>;
+            if (typeof data.adminPin === 'string' && data.adminPin.trim()) {
+              pinMap[docSnap.id] = data.adminPin.trim();
+            }
+          });
+          setOwnerRoomPins(pinMap);
+        } catch (pinErr) {
+          console.warn('Could not load owner room PINs:', pinErr);
+        } finally {
+          setLoadingOwnerPins(false);
+        }
+      }
     } catch (error) {
       if (isQuotaExceededError(error)) {
         console.warn('Firestore daily quota exceeded while loading lobby rooms.');
@@ -399,7 +509,7 @@ function SpinListApp() {
       lobbyFetchingRef.current = false;
       setLoadingLobby(false);
     }
-  }, []);
+  }, [isOwnerUnlocked]);
 
   // Show a gentle retry hint if loading a room takes too long in slow mobile WebViews
   useEffect(() => {
@@ -822,12 +932,20 @@ function SpinListApp() {
           updatedAt: serverTimestamp(),
         });
 
+        tx.set(doc(db, 'roomSecrets', chosenSlug), {
+          roomCode: numericRoomCode,
+          roomTitle: input.title,
+          adminPin: input.pin,
+          updatedAt: serverTimestamp(),
+        });
+
         return { roomId: chosenSlug, roomCode: numericRoomCode, nextNum: candidateNum + 1 };
       });
 
       setNextRoomNumber(result.nextNum);
       autoClosedKeyRef.current = null;
       setNowMs(getNowMs());
+      markRoomCreated(result.roomId, result.roomCode);
       setRoomUnlocked(result.roomId, true, result.roomCode);
       // Guarantee clean registration state if this slug was ever used before
       setJoinedRooms((prev) => {
@@ -1494,6 +1612,14 @@ function SpinListApp() {
         totalWinners: safeWinners,
         updatedAt: serverTimestamp(),
       });
+      if (safeTitle) {
+        void updateDoc(doc(db, 'roomSecrets', activeRoomId), {
+          roomTitle: safeTitle,
+          updatedAt: serverTimestamp(),
+        }).catch(() => {
+          // Ignore for legacy rooms created before roomSecrets existed
+        });
+      }
       showToast('Pengaturan room diperbarui.');
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `rooms/${activeRoomId}`);
@@ -1506,11 +1632,28 @@ function SpinListApp() {
     if (!activeRoomId) return;
     setAdminBusy(true);
     try {
-      const newHash = await hashPin(newPin);
+      const cleanPin = newPin.trim();
+      const newHash = await hashPin(cleanPin);
       await updateDoc(doc(db, 'rooms', activeRoomId), {
         pinHash: newHash,
         updatedAt: serverTimestamp(),
       });
+      if (/^[0-9]{4,12}$/.test(cleanPin)) {
+        const safeCode = (room?.roomCode || activeRoomId).replace(/[^A-Za-z0-9-]/g, '').slice(0, 32);
+        const safeTitle = (room?.title || activeRoomId).trim().slice(0, MAX_TITLE_LENGTH) || activeRoomId;
+        if (safeCode.length >= 4) {
+          await setDoc(doc(db, 'roomSecrets', activeRoomId), {
+            roomCode: safeCode,
+            roomTitle: safeTitle,
+            adminPin: cleanPin,
+            updatedAt: serverTimestamp(),
+          }).catch(() => {
+            // Keep PIN change successful even if roomSecrets sync fails
+          });
+          setOwnerRoomPins((prev) => ({ ...prev, [activeRoomId]: cleanPin }));
+          setActiveOwnerPin(cleanPin);
+        }
+      }
       showToast('PIN admin diperbarui.');
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `rooms/${activeRoomId}`);
@@ -1518,6 +1661,152 @@ function SpinListApp() {
       setAdminBusy(false);
     }
   };
+
+  const loadOwnerRoomPins = useCallback(async () => {
+    setLoadingOwnerPins(true);
+    try {
+      const roomsSnap = await getDocs(
+        query(
+          collection(db, 'rooms'),
+          orderBy('updatedAt', 'desc'),
+          limit(MAX_ROOMS_LIST_LIMIT)
+        )
+      );
+      const list: RoomData[] = roomsSnap.docs.map((docSnap) => ({
+        id: docSnap.id,
+        ...(docSnap.data() as Omit<RoomData, 'id'>),
+      }));
+      setOwnerRooms(list);
+      setLobbyRooms(list);
+      setLobbyLoadError(null);
+      lobbyLoadedRef.current = true;
+      lastLobbyFetchMsRef.current = Date.now();
+    } catch (error) {
+      if (isQuotaExceededError(error)) {
+        showToast('Kuota harian Firebase habis saat memuat daftar room.');
+        setLobbyLoadError(QUOTA_EXCEEDED_MESSAGE);
+      } else {
+        console.error('Owner rooms load error:', error);
+        showToast('Gagal memuat daftar room. Coba muat ulang.');
+      }
+    }
+
+    try {
+      const secretsSnap = await getDocs(
+        query(collection(db, 'roomSecrets'), limit(MAX_ROOMS_LIST_LIMIT))
+      );
+      const pinMap: Record<string, string> = {};
+      secretsSnap.docs.forEach((docSnap) => {
+        const data = docSnap.data() as Partial<RoomSecretData>;
+        if (typeof data.adminPin === 'string' && data.adminPin.trim()) {
+          pinMap[docSnap.id] = data.adminPin.trim();
+        }
+      });
+      setOwnerRoomPins(pinMap);
+    } catch (error) {
+      console.warn('Owner room PIN load error:', error);
+    } finally {
+      setLoadingOwnerPins(false);
+    }
+  }, [showToast]);
+
+  const handleOwnerSetRoomPin = async (
+    roomId: string,
+    roomCode: string,
+    roomTitle: string,
+    newPin: string
+  ) => {
+    const cleanPin = newPin.trim();
+    if (!/^[0-9]{4,12}$/.test(cleanPin)) {
+      showToast('PIN harus berupa 4–12 angka.');
+      return;
+    }
+    const safeCode = (roomCode || roomId).replace(/[^A-Za-z0-9-]/g, '').slice(0, 32);
+    const safeTitle = (roomTitle || roomId).trim().slice(0, MAX_TITLE_LENGTH) || roomId;
+    if (safeCode.length < 4) {
+      showToast('Kode room tidak valid.');
+      return;
+    }
+    setOwnerBusy(true);
+    try {
+      const newHash = await hashPin(cleanPin);
+      await updateDoc(doc(db, 'rooms', roomId), {
+        pinHash: newHash,
+        updatedAt: serverTimestamp(),
+      });
+      await setDoc(doc(db, 'roomSecrets', roomId), {
+        roomCode: safeCode,
+        roomTitle: safeTitle,
+        adminPin: cleanPin,
+        updatedAt: serverTimestamp(),
+      });
+      setOwnerRoomPins((prev) => ({ ...prev, [roomId]: cleanPin }));
+      if (activeRoomId === roomId) {
+        setActiveOwnerPin(cleanPin);
+      }
+      setOwnerRooms((prev) =>
+        prev.map((r) => (r.id === roomId ? { ...r, pinHash: newHash } : r))
+      );
+      setLobbyRooms((prev) =>
+        prev.map((r) => (r.id === roomId ? { ...r, pinHash: newHash } : r))
+      );
+      showToast(`PIN baru room "${safeTitle}" berhasil dibuat.`);
+    } catch (error) {
+      console.error('Owner set room pin error:', error);
+      showToast('Gagal membuat PIN baru. Periksa koneksi lalu coba lagi.');
+    } finally {
+      setOwnerBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (ownerModalOpen && isOwnerUnlocked) {
+      void loadOwnerRoomPins();
+    }
+  }, [ownerModalOpen, isOwnerUnlocked, loadOwnerRoomPins]);
+
+  // Load admin PIN strictly for the active room when Owner is unlocked
+  useEffect(() => {
+    setCopiedOwnerRoomPin(false);
+    if (!activeRoomId || !isOwnerUnlocked || !roomReady || roomNotFound) {
+      setActiveOwnerPin(null);
+      setLoadingActiveOwnerPin(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingActiveOwnerPin(true);
+    setActiveOwnerPin(ownerRoomPins[activeRoomId] ?? null);
+
+    void getDoc(doc(db, 'roomSecrets', activeRoomId))
+      .then((snap) => {
+        if (cancelled) return;
+        if (snap.exists()) {
+          const data = snap.data() as Partial<RoomSecretData>;
+          const pin = typeof data.adminPin === 'string' && data.adminPin.trim() ? data.adminPin.trim() : null;
+          setActiveOwnerPin(pin);
+          if (pin) {
+            setOwnerRoomPins((prev) => (prev[activeRoomId] === pin ? prev : { ...prev, [activeRoomId]: pin }));
+          }
+        } else {
+          setActiveOwnerPin(null);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        // Keep cached PIN if available; avoid interrupting room view
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingActiveOwnerPin(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeRoomId, isOwnerUnlocked, roomReady, roomNotFound, room?.pinHash]);
 
   // Owner Web panel handlers
   const handleOpenOwnerPanel = async () => {
@@ -1678,6 +1967,7 @@ function SpinListApp() {
             await batch.commit();
           }
           await deleteRoomMessagesInBatches(roomDoc.id);
+          await deleteDoc(doc(db, 'roomSecrets', roomDoc.id)).catch(() => {});
           await deleteDoc(roomDoc.ref);
         }
 
@@ -1692,6 +1982,11 @@ function SpinListApp() {
       writeJoinedRooms({});
       setUnlockedRooms({});
       writeAdminRooms({});
+      setCreatedRooms({});
+      writeCreatedRooms({});
+      setManualLockedRooms({});
+      setOwnerRooms([]);
+      setOwnerRoomPins({});
       setLobbyRooms([]);
       setNextRoomNumber(1);
       setOwnerModalOpen(false);
@@ -1720,6 +2015,7 @@ function SpinListApp() {
         await batch.commit();
       }
       await deleteRoomMessagesInBatches(roomId);
+      await deleteDoc(doc(db, 'roomSecrets', roomId)).catch(() => {});
       await deleteDoc(doc(db, 'rooms', roomId));
 
       setJoinedRooms((prev) => {
@@ -1734,6 +2030,26 @@ function SpinListApp() {
         const next = { ...prev };
         delete next[roomId];
         writeAdminRooms(next);
+        return next;
+      });
+      setCreatedRooms((prev) => {
+        if (!prev[roomId]) return prev;
+        const next = { ...prev };
+        delete next[roomId];
+        writeCreatedRooms(next);
+        return next;
+      });
+      setManualLockedRooms((prev) => {
+        if (!prev[roomId]) return prev;
+        const next = { ...prev };
+        delete next[roomId];
+        return next;
+      });
+      setOwnerRooms((prev) => prev.filter((r) => r.id !== roomId));
+      setOwnerRoomPins((prev) => {
+        if (!(roomId in prev)) return prev;
+        const next = { ...prev };
+        delete next[roomId];
         return next;
       });
       setLobbyRooms((prev) => prev.filter((r) => r.id !== roomId));
@@ -1878,11 +2194,15 @@ function SpinListApp() {
             createError={createRoomError}
             joinError={joinRoomError}
             isOwnerUnlocked={isOwnerUnlocked}
+            roomPins={ownerRoomPins}
+            loadingRoomPins={loadingOwnerPins}
+            createdRoomIds={createdRoomIds}
             deletingRoomId={deletingRoomId}
             onCreateRoom={handleCreateRoom}
             onJoinRoomByCode={handleJoinRoomByCode}
             onDeleteRoom={handleOwnerDeleteSingleRoom}
-            onOpenList={() => void loadLobbyRooms(false)}
+            onSetRoomPin={handleOwnerSetRoomPin}
+            onOpenList={() => void loadLobbyRooms(isOwnerUnlocked)}
             onRefreshRooms={() => void loadLobbyRooms(true)}
             onClearErrors={() => {
               setCreateRoomError(null);
@@ -1955,6 +2275,70 @@ function SpinListApp() {
                     </span>
                   </p>
                 </div>
+                {isOwnerUnlocked && (
+                  <div className="rounded-xl bg-[#1A1407]/90 border border-[#FACC15]/45 px-3 py-2 flex items-center justify-between gap-2.5 flex-wrap shadow-[0_6px_18px_rgba(0,0,0,0.35)]">
+                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#FDE047] shrink-0">
+                        <Crown className="w-3.5 h-3.5 shrink-0" />
+                        <span>Khusus Owner</span>
+                      </span>
+                      <span className="text-[#FACC15]/40" aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1.5 text-xs text-[#E2E8F0]">
+                        <KeyRound className="w-3.5 h-3.5 text-[#FACC15] shrink-0" />
+                        <span>PIN Admin:</span>
+                        {loadingActiveOwnerPin ? (
+                          <span className="text-[#9AA6BF] text-xs">Memuat...</span>
+                        ) : activeOwnerPin ? (
+                          <span className="font-mono font-bold tracking-[0.18em] text-[15px] text-[#FEF08A] tabular-nums">
+                            {activeOwnerPin}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-[#FDBA74]">Belum tersimpan (room lama)</span>
+                        )}
+                      </span>
+                    </div>
+
+                    {activeOwnerPin ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await copyTextToClipboard(activeOwnerPin);
+                          if (ok) {
+                            setCopiedOwnerRoomPin(true);
+                            showToast(`PIN ${activeOwnerPin} disalin!`);
+                            window.setTimeout(() => setCopiedOwnerRoomPin(false), 2000);
+                          }
+                        }}
+                        className="h-8 px-2.5 rounded-lg bg-[#FACC15]/15 hover:bg-[#FACC15]/25 border border-[#FACC15]/45 text-[#FEF08A] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform shrink-0"
+                      >
+                        {copiedOwnerRoomPin ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-[#4ADE80]" />
+                            <span>Disalin</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Salin</span>
+                          </>
+                        )}
+                      </button>
+                    ) : !loadingActiveOwnerPin && activeRoomId ? (
+                      <button
+                        type="button"
+                        disabled={ownerBusy}
+                        onClick={() => {
+                          const nextPin = generateNumericRoomCode(6);
+                          void handleOwnerSetRoomPin(activeRoomId, effectiveRoomCode, room.title, nextPin);
+                        }}
+                        className="h-8 px-2.5 rounded-lg btn-3d-blue text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${ownerBusy ? 'animate-spin' : ''}`} />
+                        <span>Buat PIN Baru</span>
+                      </button>
+                    ) : null}
+                  </div>
+                )}
                 <h1 className="font-bold text-[20px] text-[#E8EAF0] break-words leading-[1.3]">
                   <EmojiText text={room.title} size={20} />
                 </h1>
@@ -2317,6 +2701,7 @@ function SpinListApp() {
                   {room && (
                     <AdminPanel
                       isUnlocked={isAdminUnlocked}
+                      isRoomCreator={isRoomCreator}
                       roomTitle={room.title}
                       prize={room.prize || ''}
                       roomCode={effectiveRoomCode}
@@ -2413,6 +2798,7 @@ function SpinListApp() {
           <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto custom-scroll animate-modal-pop">
             <AdminPanel
               isUnlocked={isAdminUnlocked}
+              isRoomCreator={isRoomCreator}
               roomTitle={room.title}
               prize={room.prize || ''}
               roomCode={effectiveRoomCode}
@@ -2470,13 +2856,18 @@ function SpinListApp() {
           ownerPinHash={ownerPinHash}
           loadingConfig={loadingOwnerConfig}
           isOwnerUnlocked={isOwnerUnlocked}
-          roomCount={lobbyRooms.length}
+          rooms={ownerRooms.length > 0 ? ownerRooms : lobbyRooms}
+          roomPins={ownerRoomPins}
+          loadingRoomPins={loadingOwnerPins}
+          roomCount={ownerRooms.length || lobbyRooms.length}
           nextRoomNumber={nextRoomNumber}
           busy={ownerBusy}
           onOwnerUnlock={() => setOwnerUnlockedState(true)}
           onOwnerLock={() => setOwnerUnlockedState(false)}
           onSetupPin={handleSetupOwnerPin}
           onChangePin={handleChangeOwnerPin}
+          onRefreshRoomPins={loadOwnerRoomPins}
+          onSetRoomPin={handleOwnerSetRoomPin}
           onResetAllWinners={handleOwnerResetAllWinners}
           onResetCounterOnly={handleOwnerResetCounterOnly}
           onResetAllRooms={handleOwnerResetAllRooms}

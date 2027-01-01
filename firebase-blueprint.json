@@ -209,6 +209,39 @@
       },
       "required": ["pinHash", "updatedAt"]
     },
+    "RoomSecret": {
+      "title": "RoomSecret",
+      "description": "Separate room admin PIN record isolated from public room listings so the Owner Panel can recover forgotten room PINs.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[A-Za-z0-9\\-]+$",
+          "description": "Matching room code of the room."
+        },
+        "roomTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Room title snapshot for quick lookup in Owner Panel."
+        },
+        "adminPin": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 12,
+          "pattern": "^[0-9]{4,12}$",
+          "description": "Current numeric admin PIN for the room."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last PIN update."
+        }
+      },
+      "required": ["roomCode", "roomTitle", "adminPin", "updatedAt"]
+    },
     "ChatMessage": {
       "title": "ChatMessage",
       "description": "Realtime chat message inside a Spin List Lucky room with reply reference and bounded Apple emoji reactions.",
@@ -296,6 +329,10 @@
     "/rooms/{roomId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/ChatMessage" },
       "description": "Realtime chat messages with reply quotes and emoji reactions inside the room."
+    },
+    "/roomSecrets/{roomId}": {
+      "schema": { "$ref": "#/entities/RoomSecret" },
+      "description": "Separate admin PIN lookup collection used by the Owner Panel to help creators recover forgotten PINs."
     },
     "/meta/roomCounter": {
       "schema": { "$ref": "#/entities/RoomCounter" },

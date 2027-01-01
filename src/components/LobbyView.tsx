@@ -57,10 +57,14 @@ interface LobbyViewProps {
   createError: string | null;
   joinError: string | null;
   isOwnerUnlocked?: boolean;
+  roomPins?: Record<string, string>;
+  loadingRoomPins?: boolean;
+  createdRoomIds?: Set<string>;
   deletingRoomId?: string | null;
   onCreateRoom: (input: CreateRoomInput) => Promise<void>;
   onJoinRoomByCode: (rawCode: string) => Promise<void>;
   onDeleteRoom?: (roomId: string, roomTitle: string) => Promise<void>;
+  onSetRoomPin?: (roomId: string, roomCode: string, roomTitle: string, newPin: string) => Promise<void>;
   onOpenList?: () => void;
   onRefreshRooms?: () => void;
   onClearErrors: () => void;
@@ -90,10 +94,14 @@ export function LobbyView({
   createError,
   joinError,
   isOwnerUnlocked = false,
+  roomPins,
+  loadingRoomPins = false,
+  createdRoomIds,
   deletingRoomId = null,
   onCreateRoom,
   onJoinRoomByCode,
   onDeleteRoom,
+  onSetRoomPin,
   onOpenList,
   onRefreshRooms,
   onClearErrors,
@@ -113,6 +121,8 @@ export function LobbyView({
   const [codeInput, setCodeInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [copiedRoomPinId, setCopiedRoomPinId] = useState<string | null>(null);
+  const [generatingPinRoomId, setGeneratingPinRoomId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   const hasRunningRoom = rooms.some((r) => r.status === 'running');
@@ -839,20 +849,91 @@ export function LobbyView({
 
               const isConfirming = isOwnerUnlocked && confirmDeleteId === roomSlug;
               const isDeletingThis = deletingRoomId === roomSlug;
+              const savedPin = isOwnerUnlocked ? roomPins?.[roomSlug] : undefined;
+              const isGeneratingPin = generatingPinRoomId === roomSlug;
 
               return (
                 <div
                   key={roomSlug || roomCode}
-                  className="w-full px-5 py-3.5 flex items-center justify-between gap-2.5 hover:bg-white/[0.03] transition-colors"
+                  className="w-full px-5 py-3.5 space-y-2 hover:bg-white/[0.03] transition-colors"
                 >
+                  {isOwnerUnlocked && (
+                    <div className="flex items-center justify-between gap-2 rounded-lg bg-[#1A1407]/85 border border-[#FACC15]/35 px-2.5 py-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <KeyRound className="w-3.5 h-3.5 text-[#FACC15] shrink-0" />
+                        <span className="text-[11px] font-medium text-[#CBD5E1] shrink-0">PIN:</span>
+                        {savedPin ? (
+                          <span className="font-mono font-bold tracking-[0.16em] text-[13px] text-[#FEF08A] tabular-nums">
+                            {savedPin}
+                          </span>
+                        ) : loadingRoomPins ? (
+                          <span className="text-[11px] text-[#9AA6BF]">Memuat...</span>
+                        ) : (
+                          <span className="text-[11px] text-[#FDBA74]">Belum tersimpan</span>
+                        )}
+                      </div>
+
+                      {savedPin ? (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const ok = await copyTextToClipboard(savedPin);
+                            if (ok) {
+                              setCopiedRoomPinId(roomSlug);
+                              window.setTimeout(() => {
+                                setCopiedRoomPinId((cur) => (cur === roomSlug ? null : cur));
+                              }, 2000);
+                            }
+                          }}
+                          className="h-6 px-2 rounded-md bg-[#FACC15]/15 hover:bg-[#FACC15]/25 border border-[#FACC15]/40 text-[#FEF08A] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          {copiedRoomPinId === roomSlug ? (
+                            <>
+                              <Check className="w-3 h-3 text-[#4ADE80]" />
+                              <span>Disalin</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>Salin</span>
+                            </>
+                          )}
+                        </button>
+                      ) : !loadingRoomPins && onSetRoomPin && roomSlug ? (
+                        <button
+                          type="button"
+                          disabled={isGeneratingPin}
+                          onClick={async () => {
+                            setGeneratingPinRoomId(roomSlug);
+                            try {
+                              await onSetRoomPin(roomSlug, roomCode, r.title, generateNumericRoomCode(6));
+                            } finally {
+                              setGeneratingPinRoomId(null);
+                            }
+                          }}
+                          className="h-6 px-2 rounded-md btn-3d-blue text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
+                        >
+                          <RefreshCw className={`w-3 h-3 ${isGeneratingPin ? 'animate-spin' : ''}`} />
+                          <span>{isGeneratingPin ? 'Membuat...' : 'Buat PIN'}</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2.5">
                   <button
                     type="button"
                     disabled={isDeletingThis}
                     onClick={() => void onJoinRoomByCode(roomSlug || roomCode)}
                     className="flex-1 min-w-0 text-left space-y-1 cursor-pointer disabled:opacity-50"
                   >
-                    <p className="text-[14px] font-bold text-[#EEF2F7] leading-[1.5] truncate">
-                      <EmojiText text={r.title} size={15} />
+                    <p className="text-[14px] font-bold text-[#EEF2F7] leading-[1.5] flex items-center gap-1.5 min-w-0">
+                      <span className="truncate"><EmojiText text={r.title} size={15} /></span>
+                      {createdRoomIds?.has(roomSlug) && (
+                        <span className="shrink-0 text-[10.5px] font-semibold text-[#FDE047]">
+                          · Room Kamu
+                        </span>
+                      )}
                     </p>
                     <p className="text-[12px] font-normal text-[#9AA5BC] flex items-center gap-1.5 flex-wrap leading-[1.5]">
                       <span className="font-mono text-[#60A5FA]">
@@ -924,6 +1005,7 @@ export function LobbyView({
                       </button>
                     </div>
                   )}
+                  </div>
                 </div>
               );
             })
