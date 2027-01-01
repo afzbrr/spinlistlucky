@@ -22,7 +22,7 @@ import {
   type Query,
   type QuerySnapshot,
 } from 'firebase/firestore';
-import { Check, ChevronLeft, Copy, Crown, Disc3, Gift, KeyRound, Lock, RefreshCw, Share2, ShieldCheck, Users, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { Check, ChevronLeft, Copy, Crown, Disc3, Gift, Lock, RefreshCw, Share2, ShieldCheck, Users, Volume2, VolumeX, Wrench } from 'lucide-react';
 import spiderHeroUprightImg from './assets/images/spider_hero_upright_v2_1798537625183.jpg';
 import { AdminPanel } from './components/AdminPanel';
 import { EmojiText } from './components/AppleEmoji';
@@ -236,9 +236,6 @@ function SpinListApp() {
   const [ownerRooms, setOwnerRooms] = useState<RoomData[]>([]);
   const [ownerRoomPins, setOwnerRoomPins] = useState<Record<string, string>>({});
   const [loadingOwnerPins, setLoadingOwnerPins] = useState(false);
-  const [activeOwnerPin, setActiveOwnerPin] = useState<string | null>(null);
-  const [loadingActiveOwnerPin, setLoadingActiveOwnerPin] = useState(false);
-  const [copiedOwnerRoomPin, setCopiedOwnerRoomPin] = useState(false);
   const [isOwnerUnlocked, setIsOwnerUnlocked] = useState<boolean>(() => {
     try {
       return sessionStorage.getItem('spinlist_owner_unlocked_v1') === '1';
@@ -1651,7 +1648,6 @@ function SpinListApp() {
             // Keep PIN change successful even if roomSecrets sync fails
           });
           setOwnerRoomPins((prev) => ({ ...prev, [activeRoomId]: cleanPin }));
-          setActiveOwnerPin(cleanPin);
         }
       }
       showToast('PIN admin diperbarui.');
@@ -1741,9 +1737,6 @@ function SpinListApp() {
         updatedAt: serverTimestamp(),
       });
       setOwnerRoomPins((prev) => ({ ...prev, [roomId]: cleanPin }));
-      if (activeRoomId === roomId) {
-        setActiveOwnerPin(cleanPin);
-      }
       setOwnerRooms((prev) =>
         prev.map((r) => (r.id === roomId ? { ...r, pinHash: newHash } : r))
       );
@@ -1760,53 +1753,10 @@ function SpinListApp() {
   };
 
   useEffect(() => {
-    if (ownerModalOpen && isOwnerUnlocked) {
+    if (isOwnerUnlocked && !activeRoomId) {
       void loadOwnerRoomPins();
     }
-  }, [ownerModalOpen, isOwnerUnlocked, loadOwnerRoomPins]);
-
-  // Load admin PIN strictly for the active room when Owner is unlocked
-  useEffect(() => {
-    setCopiedOwnerRoomPin(false);
-    if (!activeRoomId || !isOwnerUnlocked || !roomReady || roomNotFound) {
-      setActiveOwnerPin(null);
-      setLoadingActiveOwnerPin(false);
-      return;
-    }
-
-    let cancelled = false;
-    setLoadingActiveOwnerPin(true);
-    setActiveOwnerPin(ownerRoomPins[activeRoomId] ?? null);
-
-    void getDoc(doc(db, 'roomSecrets', activeRoomId))
-      .then((snap) => {
-        if (cancelled) return;
-        if (snap.exists()) {
-          const data = snap.data() as Partial<RoomSecretData>;
-          const pin = typeof data.adminPin === 'string' && data.adminPin.trim() ? data.adminPin.trim() : null;
-          setActiveOwnerPin(pin);
-          if (pin) {
-            setOwnerRoomPins((prev) => (prev[activeRoomId] === pin ? prev : { ...prev, [activeRoomId]: pin }));
-          }
-        } else {
-          setActiveOwnerPin(null);
-        }
-      })
-      .catch(() => {
-        if (cancelled) return;
-        // Keep cached PIN if available; avoid interrupting room view
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoadingActiveOwnerPin(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeRoomId, isOwnerUnlocked, roomReady, roomNotFound, room?.pinHash]);
+  }, [isOwnerUnlocked, activeRoomId, loadOwnerRoomPins]);
 
   // Owner Web panel handlers
   const handleOpenOwnerPanel = async () => {
@@ -2275,70 +2225,6 @@ function SpinListApp() {
                     </span>
                   </p>
                 </div>
-                {isOwnerUnlocked && (
-                  <div className="rounded-xl bg-[#1A1407]/90 border border-[#FACC15]/45 px-3 py-2 flex items-center justify-between gap-2.5 flex-wrap shadow-[0_6px_18px_rgba(0,0,0,0.35)]">
-                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#FDE047] shrink-0">
-                        <Crown className="w-3.5 h-3.5 shrink-0" />
-                        <span>Khusus Owner</span>
-                      </span>
-                      <span className="text-[#FACC15]/40" aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1.5 text-xs text-[#E2E8F0]">
-                        <KeyRound className="w-3.5 h-3.5 text-[#FACC15] shrink-0" />
-                        <span>PIN Admin:</span>
-                        {loadingActiveOwnerPin ? (
-                          <span className="text-[#9AA6BF] text-xs">Memuat...</span>
-                        ) : activeOwnerPin ? (
-                          <span className="font-mono font-bold tracking-[0.18em] text-[15px] text-[#FEF08A] tabular-nums">
-                            {activeOwnerPin}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-[#FDBA74]">Belum tersimpan (room lama)</span>
-                        )}
-                      </span>
-                    </div>
-
-                    {activeOwnerPin ? (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const ok = await copyTextToClipboard(activeOwnerPin);
-                          if (ok) {
-                            setCopiedOwnerRoomPin(true);
-                            showToast(`PIN ${activeOwnerPin} disalin!`);
-                            window.setTimeout(() => setCopiedOwnerRoomPin(false), 2000);
-                          }
-                        }}
-                        className="h-8 px-2.5 rounded-lg bg-[#FACC15]/15 hover:bg-[#FACC15]/25 border border-[#FACC15]/45 text-[#FEF08A] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform shrink-0"
-                      >
-                        {copiedOwnerRoomPin ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-[#4ADE80]" />
-                            <span>Disalin</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />
-                            <span>Salin</span>
-                          </>
-                        )}
-                      </button>
-                    ) : !loadingActiveOwnerPin && activeRoomId ? (
-                      <button
-                        type="button"
-                        disabled={ownerBusy}
-                        onClick={() => {
-                          const nextPin = generateNumericRoomCode(6);
-                          void handleOwnerSetRoomPin(activeRoomId, effectiveRoomCode, room.title, nextPin);
-                        }}
-                        className="h-8 px-2.5 rounded-lg btn-3d-blue text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${ownerBusy ? 'animate-spin' : ''}`} />
-                        <span>Buat PIN Baru</span>
-                      </button>
-                    ) : null}
-                  </div>
-                )}
                 <h1 className="font-bold text-[20px] text-[#E8EAF0] break-words leading-[1.3]">
                   <EmojiText text={room.title} size={20} />
                 </h1>
@@ -2856,9 +2742,6 @@ function SpinListApp() {
           ownerPinHash={ownerPinHash}
           loadingConfig={loadingOwnerConfig}
           isOwnerUnlocked={isOwnerUnlocked}
-          rooms={ownerRooms.length > 0 ? ownerRooms : lobbyRooms}
-          roomPins={ownerRoomPins}
-          loadingRoomPins={loadingOwnerPins}
           roomCount={ownerRooms.length || lobbyRooms.length}
           nextRoomNumber={nextRoomNumber}
           busy={ownerBusy}
@@ -2866,8 +2749,6 @@ function SpinListApp() {
           onOwnerLock={() => setOwnerUnlockedState(false)}
           onSetupPin={handleSetupOwnerPin}
           onChangePin={handleChangeOwnerPin}
-          onRefreshRoomPins={loadOwnerRoomPins}
-          onSetRoomPin={handleOwnerSetRoomPin}
           onResetAllWinners={handleOwnerResetAllWinners}
           onResetCounterOnly={handleOwnerResetCounterOnly}
           onResetAllRooms={handleOwnerResetAllRooms}

@@ -1,16 +1,12 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { Check, Copy, Crown, Eye, EyeOff, KeyRound, Lock, RefreshCw, RotateCcw, Search, Trash2, Trophy, X } from 'lucide-react';
-import type { RoomData } from '../types';
-import { copyTextToClipboard, generateNumericRoomCode, hashPin } from '../utils/helpers';
+import { useState, type FormEvent } from 'react';
+import { Crown, Eye, EyeOff, KeyRound, Lock, RotateCcw, Trash2, Trophy, X } from 'lucide-react';
+import { hashPin } from '../utils/helpers';
 import { SpiderEmblem, WebCorner } from './SpiderMark';
 
 interface OwnerPanelProps {
   ownerPinHash: string | null;
   loadingConfig: boolean;
   isOwnerUnlocked: boolean;
-  rooms: RoomData[];
-  roomPins: Record<string, string>;
-  loadingRoomPins: boolean;
   roomCount: number;
   nextRoomNumber: number;
   busy: boolean;
@@ -18,8 +14,6 @@ interface OwnerPanelProps {
   onOwnerLock: () => void;
   onSetupPin: (pin: string) => Promise<void>;
   onChangePin: (newPin: string) => Promise<void>;
-  onRefreshRoomPins: () => Promise<void>;
-  onSetRoomPin: (roomId: string, roomCode: string, roomTitle: string, newPin: string) => Promise<void>;
   onResetAllWinners: () => Promise<void>;
   onResetCounterOnly: () => Promise<void>;
   onResetAllRooms: () => Promise<void>;
@@ -35,9 +29,6 @@ export function OwnerPanel({
   ownerPinHash,
   loadingConfig,
   isOwnerUnlocked,
-  rooms,
-  roomPins,
-  loadingRoomPins,
   roomCount,
   nextRoomNumber,
   busy,
@@ -45,8 +36,6 @@ export function OwnerPanel({
   onOwnerLock,
   onSetupPin,
   onChangePin,
-  onRefreshRoomPins,
-  onSetRoomPin,
   onResetAllWinners,
   onResetCounterOnly,
   onResetAllRooms,
@@ -61,42 +50,6 @@ export function OwnerPanel({
   const [showChangePin, setShowChangePin] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
-
-  const [pinSearch, setPinSearch] = useState('');
-  const [copiedRoomId, setCopiedRoomId] = useState<string | null>(null);
-  const [updatingPinRoomId, setUpdatingPinRoomId] = useState<string | null>(null);
-
-  const filteredRooms = useMemo(() => {
-    const q = pinSearch.trim().toLowerCase();
-    if (!q) return rooms;
-    return rooms.filter((r) => {
-      const id = (r.id || '').toLowerCase();
-      const code = (r.roomCode || '').toLowerCase();
-      return r.title.toLowerCase().includes(q) || id.includes(q) || code.includes(q);
-    });
-  }, [rooms, pinSearch]);
-
-  const handleCopyRoomPin = async (roomId: string, adminPin: string) => {
-    const ok = await copyTextToClipboard(adminPin);
-    if (ok) {
-      setCopiedRoomId(roomId);
-      window.setTimeout(() => {
-        setCopiedRoomId((prev) => (prev === roomId ? null : prev));
-      }, 2000);
-    }
-  };
-
-  const handleGenerateAndSetPin = async (r: RoomData) => {
-    const roomId = (r.id || '').toLowerCase();
-    if (!roomId || updatingPinRoomId) return;
-    setUpdatingPinRoomId(roomId);
-    try {
-      const freshPin = generateNumericRoomCode(6);
-      await onSetRoomPin(roomId, r.roomCode || roomId, r.title, freshPin);
-    } finally {
-      setUpdatingPinRoomId(null);
-    }
-  };
 
   const handleSetupSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -196,7 +149,7 @@ export function OwnerPanel({
             Panel Owner Web
           </h2>
           <p className="text-[12.5px] font-normal text-[#9AA0B0] leading-[1.45]">
-            Cek semua PIN admin room, reset pemenang, nomor urut link, atau hapus room.
+            Reset pemenang, nomor urut link, atau hapus semua room.
           </p>
         </div>
 
@@ -303,7 +256,7 @@ export function OwnerPanel({
               <div className="input-3d rounded-2xl p-3">
                 <p className="text-[11.5px] font-normal text-[#9AA0B0]">Room Aktif</p>
                 <p className="font-mono tabular-nums text-[20px] font-normal text-[#E8EAF0] mt-0.5">
-                  {Math.max(roomCount, rooms.length)}
+                  {roomCount}
                 </p>
               </div>
               <div className="input-3d rounded-2xl p-3">
@@ -312,104 +265,6 @@ export function OwnerPanel({
                   spinlistlucky{String(Math.max(1, nextRoomNumber)).padStart(2, '0')}
                 </p>
               </div>
-            </div>
-
-            {/* Owner-Only: All Room Admin PINs */}
-            <div className="input-3d rounded-2xl p-3.5 space-y-2.5 border border-[#3B82F6]/30">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#EEF2F7]">
-                  <KeyRound className="w-3.5 h-3.5 text-[#FDE047]" />
-                  <span>PIN Admin Semua Room</span>
-                </span>
-                <button
-                  type="button"
-                  disabled={loadingRoomPins || busy}
-                  onClick={() => void onRefreshRoomPins()}
-                  aria-label="Muat ulang daftar PIN room"
-                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-white/8 hover:bg-white/14 text-[11px] font-semibold text-[#93C5FD] cursor-pointer disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3 h-3 ${loadingRoomPins ? 'animate-spin' : ''}`} />
-                  <span>Muat</span>
-                </button>
-              </div>
-
-              {rooms.length > 3 && (
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[#6E7891] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={pinSearch}
-                    onChange={(e) => setPinSearch(e.target.value)}
-                    placeholder="Cari nama atau kode room..."
-                    className="w-full h-9 pl-8 pr-3 rounded-xl bg-[#070B1C] border border-white/10 text-[12px] text-[#EEF2F7] placeholder:text-[#6E7891] focus:outline-none focus:border-[#3B82F6]"
-                  />
-                </div>
-              )}
-
-              {loadingRoomPins ? (
-                <div className="space-y-2">
-                  {[0, 1].map((i) => (
-                    <div key={i} className="h-12 rounded-xl bg-white/6 animate-pulse" />
-                  ))}
-                </div>
-              ) : filteredRooms.length === 0 ? (
-                <p className="text-[12px] text-[#9AA5BC] text-center py-3">
-                  {rooms.length === 0 ? 'Belum ada room yang aktif.' : 'Room tidak ditemukan.'}
-                </p>
-              ) : (
-                <div className="max-h-[210px] overflow-y-auto custom-scroll space-y-2 pr-0.5">
-                  {filteredRooms.map((r) => {
-                    const roomSlug = (r.id || '').toLowerCase();
-                    const savedPin = roomPins[roomSlug];
-                    const isCopying = copiedRoomId === roomSlug;
-                    const isUpdating = updatingPinRoomId === roomSlug;
-
-                    return (
-                      <div
-                        key={roomSlug}
-                        className="rounded-xl bg-[#070B1C]/85 border border-white/10 px-3 py-2.5 flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <p className="text-[12.5px] font-bold text-[#EEF2F7] truncate">
-                            {r.title}
-                          </p>
-                          <p className="text-[11px] font-mono text-[#60A5FA] truncate">
-                            /{roomSlug}
-                          </p>
-                        </div>
-
-                        {savedPin ? (
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <span className="font-mono font-bold text-[13px] tracking-[0.14em] text-[#FDE047] bg-[#FACC15]/10 border border-[#FACC15]/30 rounded-lg px-2 py-1">
-                              {savedPin}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => void handleCopyRoomPin(roomSlug, savedPin)}
-                              aria-label={`Salin PIN room ${r.title}`}
-                              className="h-7 w-7 rounded-lg bg-white/8 hover:bg-white/15 flex items-center justify-center text-[#EEF2F7] cursor-pointer"
-                            >
-                              {isCopying ? <Check className="w-3.5 h-3.5 text-[#60A5FA]" /> : <Copy className="w-3.5 h-3.5" />}
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={isUpdating || busy}
-                            onClick={() => void handleGenerateAndSetPin(r)}
-                            className="shrink-0 h-7 px-2.5 rounded-lg bg-[#2563EB]/25 hover:bg-[#2563EB]/40 border border-[#3B82F6]/45 text-[11px] font-semibold text-[#93C5FD] cursor-pointer disabled:opacity-50"
-                          >
-                            {isUpdating ? 'Menyimpan...' : 'Buat PIN Baru'}
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              <p className="text-[11px] text-[#9AA5BC] leading-snug">
-                Room lama yang dibuat sebelum fitur ini bisa langsung dibuatkan PIN baru lewat tombol <span className="text-[#93C5FD]">Buat PIN Baru</span>.
-              </p>
             </div>
 
             {confirmAction ? (
@@ -447,7 +302,7 @@ export function OwnerPanel({
               <div className="space-y-2">
                 <button
                   type="button"
-                  disabled={busy || Math.max(roomCount, rooms.length) === 0}
+                  disabled={busy || roomCount === 0}
                   onClick={() => setConfirmAction('winners')}
                   className="w-full h-11 px-4 rounded-2xl btn-3d-dark text-[#F4F6FB] font-semibold text-sm flex items-center justify-between gap-2 cursor-pointer disabled:opacity-45"
                 >
